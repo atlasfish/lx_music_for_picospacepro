@@ -61,7 +61,7 @@ private class JacketSlide(val other: JacketPose, val inspecting: Boolean, var ti
 internal enum class CoverMode { HIDDEN, WAITING, FLAT, RAISED, UNAVAILABLE }
 internal enum class CoverStyle(val label: String) { FLAT("2D"), SOFT("3D"), DEEP("3D+") }
 
-internal class Turntable(context: Context, val focus: (Song?) -> Unit) : SpatialModels(context) {
+internal class Turntable(context: Context, private val depthEnabled: Boolean, val focus: (Song?) -> Unit) : SpatialModels(context) {
     // RoomMix has one process-wide deck input. A late pause or disposal from
     // an older volume must not mute the replacement or move its sound source.
     private companion object { var audioOwner: Any? = null }
@@ -96,14 +96,17 @@ internal class Turntable(context: Context, val focus: (Song?) -> Unit) : Spatial
     private val artwork = arrayOfNulls<Bitmap>(CABINET_PAGE)
     private val resolved = BooleanArray(CABINET_PAGE)
     private var solver: CoverDepth?=null
-    override val pacing=MeshUploadPacer()
+    override val pacing=if (depthEnabled) MeshUploadPacer() else null
     private var surface: CoverReliefFace?=null
     private var queuedDisplay: CoverDisplay?=null
     private var inspectedDisplay: CoverDisplay?=null
     private var solving=false
-    private val uploads=CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
+    private val uploads=if (depthEnabled) CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate) else null
     private var preparing: Job?=null
-    private var preference=CoverStyle.entries.firstOrNull { it.name==setting(COVER_KEY) } ?: CoverStyle.DEEP
+    private var preference=if (depthEnabled) {
+        val previous=setting(COVER_KEY)
+        CoverStyle.entries.firstOrNull { it.name==previous } ?: CoverStyle.DEEP
+    } else CoverStyle.FLAT
     var coverStyle by mutableStateOf(preference)
         private set
     val canEnhance get()=surface?.supportsLayers==true
@@ -185,20 +188,10 @@ internal class Turntable(context: Context, val focus: (Song?) -> Unit) : Spatial
         if (!resumed) RoomMix.setDeck(0f,0f,false)
     }
 
-    suspend fun build() {
-        val initial = move.position
-        applyPlacement()
-        model("plinth",base)
-        model("groove",spindles)
-        model("mk2_arm",arm)
-        model("mk2_pivot",base).place(.159f,.066f,-.102f)
-        arm.pose.eulerAngles = EulerAngles(motor.pitch,0f,0f)
-        swivel.pose.eulerAngles = EulerAngles(0f,motor.yaw,0f)
-        hitBox(baseHit,Vector3(.466f,.132f,.355f))
-        val sleeveMesh = own(MeshResource.createBox(Vector3(.197f,.197f,.009f),.003f))
-        val front = square(CoverSpace.SIZE)
+    private fun buildCoverDepth() {
+        val pacer=pacing ?: return
         surface=try {
-            CoverReliefFace(pacing,::bindFocusArt).also { it.build(::ownStream) }
+            CoverReliefFace(pacer,::bindFocusArt).also { it.build(::ownStream) }
         } catch (e: Exception) {
             Log.w("LXDeck","Using flat covers: ${e.javaClass.simpleName}")
             null
@@ -215,6 +208,21 @@ internal class Turntable(context: Context, val focus: (Song?) -> Unit) : Spatial
         } catch (e: Exception) {
             Log.w("LXDeck","Cannot attach layered cover: ${e.javaClass.simpleName}")
         }
+    }
+
+    suspend fun build() {
+        val initial = move.position
+        applyPlacement()
+        model("plinth",base)
+        model("groove",spindles)
+        model("mk2_arm",arm)
+        model("mk2_pivot",base).place(.159f,.066f,-.102f)
+        arm.pose.eulerAngles = EulerAngles(motor.pitch,0f,0f)
+        swivel.pose.eulerAngles = EulerAngles(0f,motor.yaw,0f)
+        hitBox(baseHit,Vector3(.466f,.132f,.355f))
+        val sleeveMesh = own(MeshResource.createBox(Vector3(.197f,.197f,.009f),.003f))
+        val front = square(CoverSpace.SIZE)
+        if (depthEnabled) buildCoverDepth()
         val border = ink(0xDCD6C8)
         label = ModelEntity(ring(.0052f,.041f,"record-label"),labelArt).place(0f,.0046f,0f)
         label.enabled=false
@@ -232,7 +240,7 @@ internal class Turntable(context: Context, val focus: (Song?) -> Unit) : Spatial
             jacket.addChild(ModelEntity(sleeveMesh,border))
             val flat=ModelEntity(front,art).place(0f,0f,CoverSpace.FRONT)
             jacket.addChild(flat)
-            fronts.add(flat)
+            if (depthEnabled) fronts.add(flat)
             try {
                 surface?.attach(jacket,art)
             } catch (e: Exception) {
@@ -246,7 +254,8 @@ internal class Turntable(context: Context, val focus: (Song?) -> Unit) : Spatial
         tracking = runCatching { heads.start(); true }.getOrDefault(false)
         register(content.subscribe(eventType=SceneEvents.Update::class.java) { tick(it.deltaTime) })
         Listening.log("deck loaded tracking=$tracking position=${initial.pack()} " +
-            "yaw=${placement.yaw} pitch=${placement.pitch} locked=true")
+            "yaw=${placement.yaw} pitch=${placement.pitch} locked=true " +
+            "coverExperiment=$depthEnabled coverMesh=${surface!=null}")
     }
 
     // The label belongs to the record on the platter, not the displayed shelf.
@@ -306,7 +315,7 @@ internal class Turntable(context: Context, val focus: (Song?) -> Unit) : Spatial
             val uri=album.jacket.cover
             if (uri.isNotBlank()) launch {
                 val image=coverRequests.withPermit { loadCover(covers[i],uri) }
-                if (!closed && records===page) {
+                if (depthEnabled && !closed && records===page) {
                     artwork[i]=image
                     resolved[i]=true
                     // A late image may satisfy a tap. Loading a whole page never starts inference.
@@ -333,7 +342,7 @@ internal class Turntable(context: Context, val focus: (Song?) -> Unit) : Spatial
     }
 
     private fun requestFocusDepth(i: Int) {
-        if (closed || !active || loading || editing || busy || i<0 || hover!=i ||
+        if (!depthEnabled || closed || !active || loading || editing || busy || i<0 || hover!=i ||
             slides[i]!=null || coverMode!=CoverMode.WAITING || !resolved[i]) return
         val bitmap=artwork[i]
         if (bitmap==null || bitmap.isRecycled || surface==null) {
@@ -373,7 +382,7 @@ internal class Turntable(context: Context, val focus: (Song?) -> Unit) : Spatial
             queuedDisplay=result
             return
         }
-        preparing=uploads.launch {
+        preparing=uploads?.launch {
             val ready=try {
                 plane.prepare(result.enhanced)
                 result
@@ -419,7 +428,7 @@ internal class Turntable(context: Context, val focus: (Song?) -> Unit) : Spatial
     }
 
     fun chooseCover(style: CoverStyle) {
-        if (closed || !active || hover<0 || editing || busy || loading || coverMode==CoverMode.HIDDEN ||
+        if (!depthEnabled || closed || !active || hover<0 || editing || busy || loading || coverMode==CoverMode.HIDDEN ||
             coverMode==CoverMode.UNAVAILABLE || (style==CoverStyle.DEEP && !canEnhance)) return
         if (style!=preference) {
             preference=style
@@ -569,7 +578,7 @@ internal class Turntable(context: Context, val focus: (Song?) -> Unit) : Spatial
         if (previous != i) {
             if (slides[i]!=null) park(i)
             hover=i
-            if (records[i].jacket.cover.isNotBlank()) {
+            if (depthEnabled && records[i].jacket.cover.isNotBlank()) {
                 coverStyle=if(preference==CoverStyle.DEEP && !canEnhance) CoverStyle.SOFT else preference
                 coverMode=if(coverStyle==CoverStyle.FLAT) CoverMode.FLAT else CoverMode.WAITING
             }
@@ -577,7 +586,7 @@ internal class Turntable(context: Context, val focus: (Song?) -> Unit) : Spatial
             slide(i,true)
             focus(records[i].songs[songIndex])
         }
-        Listening.log("tap sleeve=$i inspect=$hover")
+        Listening.log("tap sleeve=$i inspect=$hover coverControls=$coverMode")
     }
 
     fun begin(value: SpatialDragValue): Boolean {
@@ -792,7 +801,7 @@ internal class Turntable(context: Context, val focus: (Song?) -> Unit) : Spatial
     override fun close() {
         if (closed) return
         suspendAudio()
-        uploads.cancel()
+        uploads?.cancel()
         solver?.close()
         solver=null
         artwork.fill(null)
@@ -839,6 +848,7 @@ internal class Turntable(context: Context, val focus: (Song?) -> Unit) : Spatial
     val nav=LocalSpatialNavigator.current
     val ctx=LocalContext.current
     val lifecycle=LocalLifecycleOwner.current
+    val depthEnabled=CoverExperiment.enabled
     DisposableEffect(Unit) {
         Listening.deckOpen=true
         onDispose { Listening.deckOpen=false }
@@ -865,7 +875,9 @@ internal class Turntable(context: Context, val focus: (Song?) -> Unit) : Spatial
         }
     }
     Box(modifier) {
-        key(lifecycle) {
+        // Recreate the deck owner if a restored container outlives a
+        // settings change. Never add/remove native cover nodes mid-frame.
+        key(lifecycle,depthEnabled) {
             var owner by remember { mutableStateOf<Turntable?>(null) }
             fun retire() {
                 val old=owner ?: return
@@ -933,7 +945,7 @@ internal class Turntable(context: Context, val focus: (Song?) -> Unit) : Spatial
                     // the composition, even while a model load is suspended.
                     retire()
                     fault=false
-                    val instrument=Turntable(ctx) {
+                    val instrument=Turntable(ctx,depthEnabled) {
                         if (owner!=null && owner===deck) inspected=it
                     }
                     owner=instrument
@@ -1033,7 +1045,7 @@ internal class Turntable(context: Context, val focus: (Song?) -> Unit) : Spatial
             }
             Spacer(Modifier.width(16.dp))
             val feedback=instrument?.hint.orEmpty()
-            Column(Modifier.width(if(chosen!=null) 365.dp else 415.dp)) {
+            Column(Modifier.width(if(chosen!=null && depthEnabled) 365.dp else 415.dp)) {
                 val number=if(inside && instrument!=null) "${instrument.numberInAlbum}/${instrument.albumSize}  " else ""
                 Label(number+(chosen?.title ?: p.title.ifEmpty { sourceTitle }),32,Snow,true,maxScale=1.12f)
                 Label(when {
@@ -1047,7 +1059,7 @@ internal class Turntable(context: Context, val focus: (Song?) -> Unit) : Spatial
                 },25,if(instrument?.canDrop==true) Peach else Pearl,maxScale=1.12f)
             }
             if (chosen!=null) {
-                val mode=instrument?.controlsMode ?: CoverMode.HIDDEN
+                val mode=if (depthEnabled) instrument?.controlsMode ?: CoverMode.HIDDEN else CoverMode.HIDDEN
                 if (mode!=CoverMode.HIDDEN) {
                     val activeStyle=if(mode==CoverMode.UNAVAILABLE) CoverStyle.FLAT else instrument?.coverStyle
                     for (style in CoverStyle.entries) {

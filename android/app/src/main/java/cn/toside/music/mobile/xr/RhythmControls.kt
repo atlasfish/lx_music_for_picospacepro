@@ -65,8 +65,8 @@ internal object RhythmOptions {
     }
 }
 
-@Composable internal fun RhythmSetting() {
-    Row(Modifier.fillMaxWidth().height(78.dp).background(Frost, RoundedCornerShape(19.dp))
+@Composable internal fun RhythmSetting(height: Int) {
+    Row(Modifier.fillMaxWidth().heightIn(min=height.dp).background(Frost, RoundedCornerShape(19.dp))
         .padding(start = 22.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Mark(Glyph.WAVE, Peach, 26)
         Spacer(Modifier.width(19.dp))

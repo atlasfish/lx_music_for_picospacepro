@@ -1,6 +1,6 @@
 # LX Music XR 回归清单
 
-本清单覆盖 Build 109 的预览构建。用独立测试设备或沙箱，以随包试听和临时歌单测试播放、导入、删除及同步。在线复测使用获授权的音源。记录 APK 的 SHA-256、Git 提交、设备型号、系统版本，以及每项操作和结果。
+本清单覆盖开发预览版 1.9.4-xr.4 · Build 110。用独立测试设备或沙箱，以随包试听和临时歌单测试播放、导入、删除及同步。在线复测使用获授权的音源。记录 APK 的 SHA-256、Git 提交、设备型号、系统版本，以及每项操作和结果。
 
 ## 仓库内检查
 
@@ -28,11 +28,14 @@ if (!$gradleCache) { $gradleCache = Join-Path $env:USERPROFILE '.gradle' }
 
 [Test-Motion.ps1](tests/Test-Motion.ps1) 使用 Gradle 构建已经下载的 Kotlin 编译器，运行 [DeckPlacementTest.kt](tests/DeckPlacementTest.kt)、[DeckPoseTest.kt](tests/DeckPoseTest.kt)、[DeckMotionTest.kt](tests/DeckMotionTest.kt) 等测试。它们覆盖锁定、编辑所有权、旋转轴、放置保存与恢复、落盘和避碰。[Test-Rhythm.ps1](tests/Test-Rhythm.ps1) 验证音频和场景计算，PATH 中有 FFmpeg 时还会检查随包音频。
 
-## 焦点立体封面
+## 立体专辑封面（实验功能）
 
 运行 Test-Motion.ps1。它包含 [DepthReliefTest.kt](tests/DepthReliefTest.kt) 的高度方向与裁尾、[DepthCutTest.kt](tests/DepthCutTest.kt) 的轮廓和细线、[CoverLayersTest.kt](tests/CoverLayersTest.kt) 的补色与层间距、[CoverSpaceTest.kt](tests/CoverSpaceTest.kt) 的窗口和抓取范围，以及 [ReliefCacheTest.kt](tests/ReliefCacheTest.kt) 的旧版升级、读写和淘汰。使用 [DepthEngineTest.kt](tests/DepthEngineTest.kt) 和相同版本的桌面 ONNX Runtime 可单独测量推理与网格生成耗时。
 
-- [ ] 打开唱机、翻柜和直接拖动，确认陈列和唱片中心维持平面。首次点选有图专辑后，先显示原图，再仅为焦点封面生成起伏。等待时点「2D」应取消处理，后续专辑不再推理。
+- [ ] 全新安装后，从空间主窗口右上角进入「设置」→「声音与场景」，确认「立体专辑封面」标有「实验功能」，且开关默认关闭。点选有图专辑，确认聚焦封面为平面，底栏没有「2D」「3D」「3D+」。结合日志和缓存目录检查没有创建立体网格、读写深度缓存或执行推理。
+- [ ] 开启功能，确认未保存过档位时默认使用「3D+」。断网并使用随包封面检查模型可离线运行。打开唱机、翻柜和直接拖动，确认陈列和唱片中心维持平面。点选有图专辑后，先显示原图，再仅为焦点封面生成起伏。等待时点「2D」应取消处理，后续专辑保持平面。
+- [ ] 选择「3D」并生成缓存，重启应用后确认开关仍开启、档位仍为「3D」。关闭开关并再次重启，确认开关仍关闭，聚焦保持平面且不显示档位，原有缓存仍在。重新开启后确认恢复「3D」，并能复用已有缓存。
+- [ ] 分别在 Build 108 和 109 保存档位并生成深度缓存，以相同应用 ID 和签名保留数据升级到 Build 110。首次启动确认开关关闭，聚焦保持平面，不读写或清除旧缓存。开启后确认恢复各自保存的档位并可复用对应缓存。
 - [ ] 轻微左右侧移，确认近景与远景有视差，图片方向、边缘、抓取和播放不变。对比「3D+」「3D」「2D」，核对下次开窗记住选择。观察白鹭的喙、腿、羽尖及列车窗框，检查是否拉伸、重影或裁切。
 - [ ] Build 108 旧缓存用「3D」无需推理。切至「3D+」时应只有一次 `source=upgrade`，随后两档共用结果。新封面在计算中切换 3D 与 3D+ 不应重复启动模型。
 - [ ] 切到同一专辑另一首歌，观察封套不重复处理。放回、快速切换、换页和关闭窗口时不应闪现上一张的深度图。

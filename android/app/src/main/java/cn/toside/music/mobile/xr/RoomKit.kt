@@ -65,6 +65,15 @@ fun stamp(t: Double) = String.format(Locale.ROOT, "%02d:%02d", t.toInt().coerceA
         maxLines = lines, overflow = TextOverflow.Ellipsis)
 }
 
+/** The whole settings row owns input and accessibility. */
+@Composable internal fun SwitchIndicator(checked: Boolean) {
+    Box(Modifier.width(57.dp).height(34.dp).background(
+        if (checked) Peach else Dim.copy(.42f), CircleShape).padding(5.dp),
+        contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart) {
+        Box(Modifier.size(24.dp).background(if (checked) Ink else Snow, CircleShape))
+    }
+}
+
 enum class Glyph {
     BRAND, HEART, LOVED, QUEUE, LIBRARY, RECORD, SPACE, SETTINGS, PLAY, PAUSE, PREV, NEXT,
     PLUS, BIN, BACK, DROP, MORE, LOOP, ONE, ORDER, SHUFFLE, VOLUME, SEARCH, NOTE, SYNC, CHECK, WAVE, HOME,

@@ -81,11 +81,7 @@ import androidx.compose.ui.unit.dp
             .clickable { Listening.send("theme", if (system) "manual" else "auto") }
             .padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
             Label(title, 21, Snow, true, Modifier.weight(1f))
-            Box(Modifier.width(57.dp).height(34.dp).background(
-                if (system) Peach else Dim.copy(.42f), CircleShape).padding(5.dp),
-                contentAlignment = if (system) Alignment.CenterEnd else Alignment.CenterStart) {
-                Box(Modifier.size(24.dp).background(if (system) Ink else Snow, CircleShape))
-            }
+            SwitchIndicator(system)
         }
         Spacer(Modifier.weight(1f))
         MenuRow(wording("全部设置", "全部設定", "All settings"),

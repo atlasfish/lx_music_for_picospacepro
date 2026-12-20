@@ -789,7 +789,7 @@ private fun trackCount(count: Int, total: Boolean = false): String {
 
 @Composable internal fun MenuRow(title: String, caption: String, icon: Glyph, tail: String = "",
                                  height: Int = 86, action: ()->Unit) {
-    Row(Modifier.fillMaxWidth().height(height.dp).roomHover().clip(RoundedCornerShape(19.dp))
+    Row(Modifier.fillMaxWidth().heightIn(min=height.dp).roomHover().clip(RoundedCornerShape(19.dp))
         .background(Frost).clickable(onClick=action).padding(horizontal=22.dp),verticalAlignment=Alignment.CenterVertically) {
         Mark(icon,Peach,26)
         Spacer(Modifier.width(19.dp))
@@ -817,20 +817,23 @@ private fun trackCount(count: Int, total: Boolean = false): String {
     val sync=Listening.sync
     val on = wording("开启","開啟","On")
     val off = wording("关闭","關閉","Off")
-    Column(modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(9.dp)) {
+    // Six rows fit the standard window. Large type can still scroll.
+    val rowHeight=68
+    Column(modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(7.dp)) {
         Label(wording("声音与场景","聲音與場景","Sound and scenes"),28,Snow,true)
         MenuRow(wording("唱机空间音频","唱機空間音訊","Spatial turntable audio"),
             wording("跟随唱机与听者的相对位置","隨唱機與聽者的相對位置變化","Follow the position of the turntable"),
-            Glyph.RECORD,if(a.spatial) on else off,78) {
+            Glyph.RECORD,if(a.spatial) on else off,rowHeight) {
             a.spatial=!a.spatial; a.save(ctx)
         }
+        CoverExperimentSetting(ctx,rowHeight)
         MenuRow(wording("场景混音","場景混音","Scene ambience"),
             wording("给沉浸场景加入轻柔的环境声","為沉浸場景加入輕柔的環境聲","Blend a quiet background into the music"),
-            Glyph.VOLUME,if(a.mix) on else off,78) {
+            Glyph.VOLUME,if(a.mix) on else off,rowHeight) {
             a.mix=!a.mix; a.save(ctx)
         }
-        RhythmSetting()
-        MenuRow(wording("沉浸场景","沉浸場景","Immersive scene"),wording("点此切换初始场景","點此切換初始場景","Choose the initial scene"),Glyph.SPACE,a.scene.label,78) {
+        RhythmSetting(rowHeight)
+        MenuRow(wording("沉浸场景","沉浸場景","Immersive scene"),wording("点此切换初始场景","點此切換初始場景","Choose the initial scene"),Glyph.SPACE,a.scene.label,rowHeight) {
             a.nextScene(ctx)
         }
         MenuRow(wording("远程同步","遠端同步","Sync"),
@@ -838,7 +841,7 @@ private fun trackCount(count: Int, total: Boolean = false): String {
             sync.online -> wording("已连接","已連線","Online")
             sync.enabled -> wording("未连接","未連線","Offline")
             else -> wording("未开启","未開啟","Off")
-        },78) { Listening.open("sync") }
+        },rowHeight) { Listening.open("sync") }
     }
 }
 

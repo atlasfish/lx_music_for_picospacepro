@@ -110,6 +110,7 @@ object SpatialEntry {
     @JvmStatic fun install(application: Application) {
         RoomTheme.read(application)
         AudioOptions.read(application)
+        CoverExperiment.read(application)
         application.launch {
             DefaultWindowContainer {
                 PicoTheme {
