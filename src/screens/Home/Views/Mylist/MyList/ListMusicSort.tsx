@@ -1,3 +1,4 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { useRef, useImperativeHandle, forwardRef, useState } from 'react'
 import ConfirmAlert, { type ConfirmAlertType } from '@/components/common/ConfirmAlert'
 import Text from '@/components/common/Text'
@@ -7,6 +8,7 @@ import { useI18n } from '@/lang'
 import CheckBox from '@/components/common/CheckBox'
 import { getListMusics, setFetchingListStatus, updateListMusicPosition } from '@/core/list'
 import { sortListMusicInfo } from './utils'
+import { isSpatial } from '@/xr/platform'
 
 const Title = ({ title }: {
   title: string
@@ -91,6 +93,7 @@ const initSelectInfo = {}
 // }
 
 export default forwardRef<ListMusicSortType, {}>((props, ref) => {
+  const t = useI18n()
   const alertRef = useRef<ConfirmAlertType>(null)
   const [title, setTitle] = useState('')
   const selectedListInfo = useRef<LX.List.MyListInfo>(initSelectInfo as LX.List.MyListInfo)
@@ -136,10 +139,11 @@ export default forwardRef<ListMusicSortType, {}>((props, ref) => {
     visible
       ? <ConfirmAlert
           ref={alertRef}
+          title={isSpatial ? `${t('list_sort')} · ${title}` : undefined}
           onConfirm={handleSort}
         >
           <View style={styles.renameContent}>
-            <Title title={title} />
+            {isSpatial ? null : <Title title={title} />}
             <Form ref={formTypeRef} />
           </View>
         </ConfirmAlert>
@@ -165,6 +169,7 @@ const styles = createStyle({
   formList: {
     flexDirection: 'row',
     flexWrap: 'wrap',
+    ...(isSpatial ? { marginTop: 8 } : {}),
   },
 })
 

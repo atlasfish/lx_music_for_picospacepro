@@ -1,3 +1,4 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { memo, useState, useEffect } from 'react'
 import { StyleSheet, View } from 'react-native'
 
@@ -58,10 +59,9 @@ export default memo(() => {
 
   return (
     <>
-      <SubTitle title={t('setting__other_resource_cache')}>
-        <View style={styles.cacheSize}>
-          <Text>{cacheSize == null ? t('setting_other_cache_getting') : t('setting_other_cache_size') + cacheSize}</Text>
-        </View>
+      <SubTitle title={t('setting__other_resource_cache')}
+        detail={<Text>{cacheSize == null ? t('setting_other_cache_getting') : t('setting_other_cache_size') + cacheSize}</Text>}
+        detailStyle={styles.cacheSize}>
         <View style={styles.clearBtn}>
           <Button disabled={cleaning} onPress={handleCleanCache}>{t('setting_other_cache_clear_btn')}</Button>
         </View>

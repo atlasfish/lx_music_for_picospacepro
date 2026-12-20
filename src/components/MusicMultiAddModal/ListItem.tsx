@@ -1,9 +1,11 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { View } from 'react-native'
 import Button from '@/components/common/Button'
 import Text from '@/components/common/Text'
 import { BorderWidths } from '@/theme'
 import { createStyle } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
+import { isSpatial } from '@/xr/platform'
 
 export default ({ listInfo, onPress, width }: {
   listInfo: LX.List.MyListInfo
@@ -17,12 +19,12 @@ export default ({ listInfo, onPress, width }: {
   }
 
   return (
-    <View style={{ ...styles.listItem, width }}>
+    <View style={{ ...styles.listItem, width: isSpatial ? '33.33%' : width }}>
       <Button
         style={{ ...styles.button, backgroundColor: theme['c-button-background'], borderColor: theme['c-primary-light-200-alpha-700'] }}
         onPress={handlePress}
       >
-        <Text numberOfLines={1} size={14} color={theme['c-button-font']}>{listInfo.name}</Text>
+        <Text numberOfLines={1} size={isSpatial ? 16 : 14} color={theme['c-button-font']}>{listInfo.name}</Text>
       </Button>
     </View>
   )
@@ -34,12 +36,12 @@ export const styles = createStyle({
     paddingRight: 13,
   },
   button: {
-    height: 36,
+    height: isSpatial ? 48 : 36,
     paddingLeft: 10,
     paddingRight: 10,
     marginRight: 10,
     marginBottom: 10,
-    borderRadius: 4,
+    borderRadius: isSpatial ? 19 : 4,
     width: '100%',
     alignItems: 'center',
     justifyContent: 'center',

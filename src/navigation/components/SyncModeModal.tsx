@@ -1,3 +1,4 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { useEffect, useState } from 'react'
 import { View, ScrollView } from 'react-native'
 
@@ -10,6 +11,7 @@ import ModalContent from './ModalContent'
 import syncState from '@/store/sync/state'
 import CheckBox from '@/components/common/CheckBox'
 import { setSyncModeComponentId } from '@/core/sync'
+import { isSpatial } from '@/xr/platform'
 
 
 const styles = createStyle({
@@ -34,6 +36,7 @@ const styles = createStyle({
   },
   btns: {
     flexDirection: 'row',
+    flexWrap: isSpatial ? 'wrap' : 'nowrap',
     // justifyContent: 'center',
     justifyContent: 'flex-start',
     marginTop: 5,
@@ -49,7 +52,10 @@ const styles = createStyle({
     paddingLeft: 8,
     paddingRight: 8,
     alignItems: 'center',
-    borderRadius: 4,
+    borderRadius: isSpatial ? 22 : 4,
+    marginVertical: isSpatial ? 4 : 0,
+    minHeight: isSpatial ? 42 : 0,
+    justifyContent: 'center',
     marginRight: 15,
     minWidth: 100,
   },

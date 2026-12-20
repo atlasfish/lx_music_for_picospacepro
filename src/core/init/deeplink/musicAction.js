@@ -1,3 +1,4 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { decodeName, toNewMusicInfo } from '@/utils'
 import { dataVerify, qualityFilter } from './utils'
 import playerState from '@/store/player/state'
@@ -124,7 +125,7 @@ const filterInfoByPlayMusic = musicInfo => {
   musicInfo.types = qualityFilter(musicInfo.source, musicInfo.types)
   return musicInfo
 }
-const handlePlayMusic = ({ data: _musicInfo }) => {
+const handlePlayMusic = async({ data: _musicInfo }) => {
   _musicInfo = filterInfoByPlayMusic(_musicInfo)
 
   let musicInfo = {
@@ -142,7 +143,7 @@ const handlePlayMusic = ({ data: _musicInfo }) => {
   musicInfo = toNewMusicInfo(musicInfo)
   const isPlaying = !!playerState.playMusicInfo.musicInfo
   addTempPlayList([{ listId: LIST_IDS.PLAY_LATER, musicInfo, isTop: true }])
-  if (isPlaying) playNext()
+  if (isPlaying) await playNext()
 }
 
 
@@ -184,17 +185,16 @@ const handleSearchPlayMusic = async({ paths, data }) => {
   if (!info.name) return
   const musicList = await searchMusic(info.name, info.singer || '', info.albumName || '', info.interval || null)
   if (musicList.length) {
-    console.log('find music:', musicList)
     const musicInfo = musicList[0]
     const isPlaying = !!playerState.playMusicInfo.musicInfo
     if (info.playLater) {
       addTempPlayList([{ listId: LIST_IDS.PLAY_LATER, musicInfo }])
     } else {
       addTempPlayList([{ listId: LIST_IDS.PLAY_LATER, musicInfo, isTop: true }])
-      if (isPlaying) playNext()
+      if (isPlaying) await playNext()
     }
   } else {
-    console.log('msuic not found:', info)
+    throw new Error('No matching track')
   }
 }
 
@@ -204,7 +204,7 @@ export const handleMusicAction = async(action, info) => {
     //   handleSearchMusic(info)
     //   break
     case 'play':
-      handlePlayMusic(info)
+      await handlePlayMusic(info)
       break
     case 'searchPlay':
       await handleSearchPlayMusic(info)

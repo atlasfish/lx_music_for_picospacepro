@@ -1,3 +1,4 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 
 import { saveLyric, saveMusicUrl } from '@/utils/data'
 import { updateListMusics } from '@/core/list'
@@ -15,6 +16,7 @@ import {
 import { getLocalFilePath } from '@/utils/music'
 import { readLyric, readPic } from '@/utils/localMediaMetadata'
 import { stat } from '@/utils/fs'
+import { auditionLyrics } from '@/xr/audition'
 
 const getOtherSourceByLocal = async<T>(musicInfo: LX.Music.MusicInfoLocal, handler: (infos: LX.Music.MusicInfoOnline[]) => Promise<T>) => {
   let result: LX.Music.MusicInfoOnline[] = []
@@ -72,6 +74,7 @@ export const getMusicUrl = async({ musicInfo, isRefresh, allowToggleSource = tru
   onToggleSource?: (musicInfo?: LX.Music.MusicInfoOnline) => void
   allowToggleSource?: boolean
 }): Promise<string> => {
+  if (auditionLyrics.has(musicInfo.id)) return musicInfo.meta.filePath
   if (!isRefresh) {
     const path = await getLocalFilePath(musicInfo)
     // console.log(path)
@@ -106,6 +109,7 @@ export const getPicUrl = async({ musicInfo, listId, isRefresh, skipFilePic, onTo
   skipFilePic?: boolean
   onToggleSource?: (musicInfo?: LX.Music.MusicInfoOnline) => void
 }): Promise<string> => {
+  if (auditionLyrics.has(musicInfo.id)) return musicInfo.meta.picUrl ?? ''
   if (!isRefresh && !skipFilePic) {
     let pic = await readPic(musicInfo.meta.filePath).catch(() => null)
     if (pic) {
@@ -194,6 +198,8 @@ export const getLyricInfo = async({ musicInfo, isRefresh, skipFileLyric, onToggl
   isRefresh: boolean
   onToggleSource?: (musicInfo?: LX.Music.MusicInfoOnline) => void
 }): Promise<LX.Player.LyricInfo> => {
+  const verse = auditionLyrics.get(musicInfo.id)
+  if (verse != null) return buildLyricInfo(verse)
   if (!isRefresh && !skipFileLyric) {
     // const lyricInfo = await getCachedLyricInfo(musicInfo)
     // if (lyricInfo?.rawlrcInfo.lyric && lyricInfo.lyric != lyricInfo.rawlrcInfo.lyric) {

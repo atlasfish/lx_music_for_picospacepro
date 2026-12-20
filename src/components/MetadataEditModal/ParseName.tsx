@@ -1,3 +1,4 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { memo } from 'react'
 
 import { StyleSheet, View } from 'react-native'
@@ -5,6 +6,8 @@ import { useTheme } from '@/store/theme/hook'
 import Text from '@/components/common/Text'
 import ButtonPrimary from '@/components/common/ButtonPrimary'
 import { useI18n } from '@/lang'
+import { isSpatial } from '@/xr/platform'
+import SpatialActions from './SpatialActions'
 
 
 export interface ParseNameProps {
@@ -29,6 +32,12 @@ export default memo(({ fileName, onNameChanged, onSingerChanged }: ParseNameProp
     const [singer, name] = parsePath(fileName)
     onSingerChanged(singer)
     if (name) onNameChanged(name)
+  }
+  if (isSpatial) {
+    return <SpatialActions label={t('metadata_edit_modal_form_parse_name')} actions={[
+      { label: t('metadata_edit_modal_form_parse_name_singer'), onPress: handleParseNameSinger },
+      { label: t('metadata_edit_modal_form_parse_singer_name'), onPress: handleParseSingerName },
+    ]} />
   }
   return (
     <View style={styles.container}>

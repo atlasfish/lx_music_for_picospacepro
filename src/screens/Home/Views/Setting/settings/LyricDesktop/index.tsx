@@ -1,7 +1,9 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { memo } from 'react'
 
 import Section from '../../components/Section'
-import IsShowLyric from './IsShowLyric'
+import SubTitle from '../../components/SubTitle'
+import IsShowLyric, { CompactLyric } from './IsShowLyric'
 import IsLockLyric from './IsLockLyric'
 import IsShowToggleAnima from './IsShowToggleAnima'
 import IsSingleLine from './IsSingleLine'
@@ -12,15 +14,16 @@ import TextOpacity from './TextOpacity'
 import TextPositionX from './TextPositionX'
 import TextPositionY from './TextPositionY'
 import { useI18n } from '@/lang'
+import { isSpatial } from '@/xr/platform'
 import Theme from './Theme'
 // import { useTranslation } from '@/plugins/i18n'
 
 export default memo(() => {
   const t = useI18n()
 
-  return (
-    <Section title={t('setting_lyric_desktop')}>
-      <IsShowLyric />
+  const overlaySettings = (
+    <>
+      <IsShowLyric spatial={isSpatial} />
       <IsLockLyric />
       <IsShowToggleAnima />
       <IsSingleLine />
@@ -31,6 +34,17 @@ export default memo(() => {
       <TextOpacity />
       <TextPositionX />
       <TextPositionY />
+    </>
+  )
+
+  return (
+    <Section title={t('setting_lyric_desktop')}>
+      {isSpatial
+        ? <>
+            <CompactLyric />
+            <SubTitle title={t('xr_overlay_lyrics_settings')}>{overlaySettings}</SubTitle>
+          </>
+        : overlaySettings}
     </Section>
   )
 })

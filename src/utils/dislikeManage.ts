@@ -1,3 +1,4 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { SPLIT_CHAR } from '@/config/constant'
 import { getDislikeListRules } from './data'
 
@@ -42,7 +43,12 @@ const updateDislikeInfo = (rules: string) => {
 }
 
 export const addDislikeInfo = async(infos: LX.Dislike.DislikeMusicInfo[]) => {
-  updateDislikeInfo(dislikeInfo.rules + '\n' + infos.map(info => `${info.name ?? ''}${SPLIT_CHAR.DISLIKE_NAME}${info.singer ?? ''}`).join('\n'))
+  const newRules = infos.map(info => {
+    const name = (info.name ?? '').replaceAll(SPLIT_CHAR.DISLIKE_NAME, SPLIT_CHAR.DISLIKE_NAME_ALIAS)
+    const singer = (info.singer ?? '').replaceAll(SPLIT_CHAR.DISLIKE_NAME, SPLIT_CHAR.DISLIKE_NAME_ALIAS)
+    return `${name}${SPLIT_CHAR.DISLIKE_NAME}${singer}`
+  })
+  updateDislikeInfo(dislikeInfo.rules + '\n' + newRules.join('\n'))
   return dislikeInfo
 }
 

@@ -1,3 +1,4 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 // import { useEffect, useState } from 'react'
 import { View } from 'react-native'
 import { useTheme } from '@/store/theme/hook'
@@ -8,6 +9,7 @@ import { scaleSizeAbsHR } from '@/utils/pixelRatio'
 import { defaultHeaders } from './common/Image'
 import SizeView from './SizeView'
 import { useBgPic } from '@/store/common/hook'
+import { isSpatial } from '@/xr/platform'
 
 interface Props {
   children: React.ReactNode
@@ -42,7 +44,7 @@ export default ({ children }: Props) => {
   const themeComponent = useMemo(() => (
     <View style={{ flex: 1, overflow: 'hidden' }}>
       <ImageBackground
-        style={{ position: 'absolute', left: 0, top: 0, height: windowSize.height, width: windowSize.width, backgroundColor: theme['c-content-background'] }}
+        style={{ position: 'absolute', left: 0, top: 0, height: isSpatial ? '100%' : windowSize.height, width: isSpatial ? '100%' : windowSize.width, backgroundColor: theme['c-content-background'] }}
         source={theme['bg-image']}
         resizeMode="cover"
       >
@@ -56,12 +58,12 @@ export default ({ children }: Props) => {
     return (
       <View style={{ flex: 1, overflow: 'hidden' }}>
         <ImageBackground
-          style={{ position: 'absolute', left: 0, top: 0, height: windowSize.height, width: windowSize.width, backgroundColor: theme['c-content-background'] }}
+          style={{ position: 'absolute', left: 0, top: 0, height: isSpatial ? '100%' : windowSize.height, width: isSpatial ? '100%' : windowSize.width, backgroundColor: theme['c-content-background'] }}
           source={{ uri: pic!, headers: defaultHeaders }}
           resizeMode="cover"
           blurRadius={BLUR_RADIUS}
         >
-          <View style={{ flex: 1, flexDirection: 'column', backgroundColor: theme['c-content-background'], opacity: 0.76 }}></View>
+          <View style={{ flex: 1, flexDirection: 'column', backgroundColor: theme['c-content-background'], opacity: isSpatial ? 0.93 : 0.76 }}></View>
         </ImageBackground>
         <View style={{ flex: 1, flexDirection: 'column' }}>
           {children}

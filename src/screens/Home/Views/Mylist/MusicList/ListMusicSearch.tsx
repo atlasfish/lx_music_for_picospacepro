@@ -1,12 +1,15 @@
-import { useRef, useImperativeHandle, forwardRef, useState, useEffect } from 'react'
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
+import { useRef, useImperativeHandle, forwardRef, useState, useEffect, useCallback } from 'react'
 import SearchTipList, { type SearchTipListProps as _SearchTipListProps, type SearchTipListType } from '@/components/SearchTipList'
-import { debounce } from '@/utils'
+import { useI18n } from '@/lang'
+import { isSpatial } from '@/xr/platform'
+import { Feedback } from '@/xr/Panel'
 import { searchListMusic } from './listAction'
 import Button from '@/components/common/Button'
 import { createStyle } from '@/utils/tools'
 import Text from '@/components/common/Text'
 import { useTheme } from '@/store/theme/hook'
-import { View } from 'react-native'
+import { FlatList, Pressable, View, StyleSheet } from 'react-native'
 import { scaleSizeH } from '@/utils/pixelRatio'
 import { getListMusics } from '@/core/list'
 import listState from '@/store/list/state'
@@ -14,91 +17,119 @@ import listState from '@/store/list/state'
 type SearchTipListProps = _SearchTipListProps<LX.Music.MusicInfo>
 interface ListMusicSearchProps {
   onScrollToInfo: (info: LX.Music.MusicInfo) => void
+  onSearchActiveChange?: (active: boolean) => void
 }
-export const ITEM_HEIGHT = scaleSizeH(46)
+export const ITEM_HEIGHT = isSpatial ? 68 : scaleSizeH(46)
 
 export interface ListMusicSearchType {
   search: (keyword: string, height: number) => void
   hide: () => void
 }
 
-export const debounceSearchList = debounce((text: string, list: LX.List.ListMusics, callback: (list: LX.List.ListMusics) => void) => {
-  // console.log(reslutList)
-  callback(searchListMusic(list, text))
-}, 200)
-
-
-export default forwardRef<ListMusicSearchType, ListMusicSearchProps>(({ onScrollToInfo }, ref) => {
+export default forwardRef<ListMusicSearchType, ListMusicSearchProps>(({ onScrollToInfo, onSearchActiveChange }, ref) => {
   const searchTipListRef = useRef<SearchTipListType<LX.Music.MusicInfo>>(null)
-  const [visible, setVisible] = useState(false)
-  const currentListIdRef = useRef('')
-  const currentKeywordRef = useRef('')
-  const theme = useTheme()
-
-  const handleShowList = (keyword: string, height: number) => {
-    searchTipListRef.current?.setHeight(height)
-    currentKeywordRef.current = keyword
-    const id = currentListIdRef.current = listState.activeListId
-    if (keyword) {
-      void getListMusics(id).then(list => {
-        debounceSearchList(keyword, list, (list) => {
-          if (currentListIdRef.current != id) return
-          searchTipListRef.current?.setList(list)
-        })
-      })
-    } else {
-      searchTipListRef.current?.setList([])
-    }
+  const [{ keyword, revision }, setSearch] = useState({ keyword: '', revision: 0 })
+  const refresh = useCallback(() => { setSearch(search => ({ ...search, revision: search.revision + 1 })) }, [])
+  const setKeyword = (text: string) => {
+    setSearch(search => text === search.keyword ? search : { keyword: text, revision: search.revision + 1 })
   }
+  const [result, setResult] = useState<{
+    keyword: string
+    revision: number
+    id: string
+    matches: LX.Music.MusicInfo[] | null
+  }>()
+  const height = useRef(0)
+  const theme = useTheme()
+  const t = useI18n()
 
   useImperativeHandle(ref, () => ({
-    search(keyword, height) {
-      if (visible) handleShowList(keyword, height)
-      else {
-        setVisible(true)
-        requestAnimationFrame(() => {
-          handleShowList(keyword, height)
-        })
-      }
+    search(text, size) {
+      height.current = size
+      setKeyword(text)
+      if (isSpatial) onSearchActiveChange?.(!!text)
     },
     hide() {
-      currentKeywordRef.current = ''
-      currentListIdRef.current = ''
-      searchTipListRef.current?.setList([])
+      setKeyword('')
+      if (isSpatial) onSearchActiveChange?.(false)
     },
   }))
 
   useEffect(() => {
-    const updateList = (id: string) => {
-      currentListIdRef.current = id
-      if (!currentKeywordRef.current) return
-      void getListMusics(listState.activeListId).then(list => {
-        debounceSearchList(currentKeywordRef.current, list, (list) => {
-          if (currentListIdRef.current != id) return
-          searchTipListRef.current?.setList(list)
-        })
+    if (!keyword) return
+    const id = listState.activeListId
+    let current = true
+    const timer = setTimeout(() => {
+      void getListMusics(id).then(list => {
+        if (!current || id !== listState.activeListId) return
+        const matches = searchListMusic(list, keyword)
+        if (isSpatial) setResult({ keyword, revision, id, matches })
+        else {
+          searchTipListRef.current?.setHeight(height.current)
+          searchTipListRef.current?.setList(matches)
+        }
+      }).catch(() => {
+        if (!current || id !== listState.activeListId) return
+        if (isSpatial) setResult({ keyword, revision, id, matches: null })
+        else searchTipListRef.current?.setList([])
       })
-    }
+    }, 200)
+    return () => { current = false; clearTimeout(timer) }
+  }, [keyword, revision])
+
+  useEffect(() => {
     const handleChange = (ids: string[]) => {
-      if (!ids.includes(listState.activeListId)) return
-      updateList(listState.activeListId)
+      if (ids.includes(listState.activeListId)) refresh()
     }
-
-    global.state_event.on('mylistToggled', updateList)
+    global.state_event.on('mylistToggled', refresh)
     global.app_event.on('myListMusicUpdate', handleChange)
-
     return () => {
-      global.state_event.off('mylistToggled', updateList)
+      global.state_event.off('mylistToggled', refresh)
       global.app_event.off('myListMusicUpdate', handleChange)
     }
-  }, [])
+  }, [refresh])
+
+  if (!keyword) return null
+  if (isSpatial) {
+    const matches = result?.keyword === keyword && result.revision === revision && result.id === listState.activeListId
+      ? result.matches
+      : undefined
+    return (
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: theme['c-main-background'] }]} pointerEvents="auto">
+        {matches?.length ? (
+          <FlatList
+            style={styles.results}
+            contentContainerStyle={styles.resultRows}
+            data={matches}
+            keyExtractor={item => item.id}
+            keyboardShouldPersistTaps="handled"
+            renderItem={({ item }) => (
+              <Pressable accessibilityRole="button" accessibilityLabel={item.name} onPress={() => { onScrollToInfo(item) }}
+                style={({ pressed }) => [styles.item, styles.resultRow, {
+                  backgroundColor: theme[pressed ? 'c-button-background-selected' : 'c-button-background'],
+                }]}>
+                <View style={styles.itemName}>
+                  <Text numberOfLines={1} size={17} style={styles.resultTitle}>{item.name}</Text>
+                  <Text style={styles.subName} numberOfLines={1} size={14} color={theme['c-font-label']}>{[item.singer, item.meta.albumName].filter(Boolean).join(' · ')}</Text>
+                </View>
+                <Text style={styles.itemSource} size={14} color={theme['c-font-label']}>{item.source.toUpperCase()}</Text>
+              </Pressable>
+            )}
+          />
+        ) : (
+          <Feedback text={t(matches === undefined ? 'list_loading' : matches === null ? 'xr_load_failure' : 'xr_results_empty')}
+            retry={matches === null ? refresh : undefined} />
+        )}
+      </View>
+    )
+  }
 
   const renderItem = ({ item, index }: { item: LX.Music.MusicInfo, index: number }) => {
     return (
       <Button style={styles.item} onPress={() => { onScrollToInfo(item) }} key={index}>
         <View style={styles.itemName}>
           <Text numberOfLines={1}>{item.name}</Text>
-          <Text style={styles.subName} numberOfLines={1} size={12} color={theme['c-font-label']}>{item.singer} ({item.meta.albumName})</Text>
+          <Text style={styles.subName} numberOfLines={1} size={12} color={theme['c-font-label']}>{[item.singer, item.meta.albumName].filter(Boolean).join(' - ')}</Text>
         </View>
         <Text style={styles.itemSource} size={12} color={theme['c-font-label']}>{item.source}</Text>
       </Button>
@@ -110,20 +141,34 @@ export default forwardRef<ListMusicSearchType, ListMusicSearchProps>(({ onScroll
   }
 
   return (
-    visible
-      ? <SearchTipList
-          ref={searchTipListRef}
-          renderItem={renderItem}
-          onPressBg={() => searchTipListRef.current?.setList([])}
-          keyExtractor={getkey}
-          getItemLayout={getItemLayout}
-        />
-      : null
+    <SearchTipList
+      key={keyword}
+      ref={searchTipListRef}
+      renderItem={renderItem}
+      onPressBg={() => searchTipListRef.current?.setList([])}
+      keyExtractor={getkey}
+      getItemLayout={getItemLayout}
+    />
   )
 })
 
 
 const styles = createStyle({
+  results: {
+    flex: 1,
+  },
+  resultRows: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    gap: 8,
+  },
+  resultRow: {
+    borderRadius: 18,
+    gap: 12,
+  },
+  resultTitle: {
+    fontWeight: '600',
+  },
   item: {
     height: ITEM_HEIGHT,
     flexDirection: 'row',

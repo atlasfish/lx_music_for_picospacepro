@@ -1,3 +1,4 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { memo, useCallback, useMemo, useRef } from 'react'
 
 import { View } from 'react-native'
@@ -12,6 +13,9 @@ import { useSettingValue } from '@/store/setting/hook'
 import { useStatus, useUserApiList } from '@/store/userApi'
 import Button from '../../components/Button'
 import UserApiEditModal, { type UserApiEditModalType } from './UserApiEditModal'
+import { activateSource } from './UserApiEditModal/SourceActions'
+import { isSpatial } from '@/xr/platform'
+import { Chip } from '@/xr/Panel'
 import Text from '@/components/common/Text'
 import { useTheme } from '@/store/theme/hook'
 // import { importUserApi, removeUserApi } from '@/core/userApi'
@@ -60,10 +64,12 @@ export default memo(() => {
     name: t(`setting_basic_source_${s.id}`) || s.name,
     id: s.id,
   })), [t])
-  const setApiSourceId = useCallback((id: string) => {
-    setApiSource(id)
-  }, [])
   const userApiListRaw = useUserApiList()
+  const setApiSourceId = useCallback((id: string) => {
+    const script = userApiListRaw.find(item => item.id === id)
+    if (isSpatial && script) void activateSource(script)
+    else setApiSource(id)
+  }, [userApiListRaw])
   const apiStatus = useStatus()
   const apiSourceSetting = useSettingValue('common.apiSource')
   const userApiList = useMemo(() => {
@@ -95,8 +101,8 @@ export default memo(() => {
     modalRef.current?.show()
   }
 
-  return (
-    <SubTitle title={t('setting_basic_source')}>
+  const content = (
+    <>
       <View style={styles.list}>
         {
           list.map(({ id, name }) => <Item name={name} id={id} key={id} change={setApiSourceId} />)
@@ -107,8 +113,19 @@ export default memo(() => {
       </View>
       <View style={styles.btn}>
         <Button onPress={handleShow}>{t('setting_basic_source_user_api_btn')}</Button>
+        {isSpatial && apiSourceSetting ? <Chip label={t('xr_source_disable')} onPress={() => { setApiSource('') }} /> : null}
       </View>
       <UserApiEditModal ref={modalRef} />
+    </>
+  )
+
+  if (isSpatial && !list.length && !userApiList.length) {
+    return <View style={styles.spatialEmpty}>{content}</View>
+  }
+
+  return (
+    <SubTitle title={t(isSpatial ? 'setting_basic_source_title' : 'setting_basic_source')}>
+      {content}
     </SubTitle>
   )
 })
@@ -123,6 +140,9 @@ const styles = createStyle({
   btn: {
     marginTop: 10,
     flexDirection: 'row',
+  },
+  spatialEmpty: {
+    marginBottom: 18,
   },
   sourceLabel: {
 

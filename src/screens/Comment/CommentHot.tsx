@@ -1,3 +1,4 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { useEffect, useRef } from 'react'
 import { filterList, getHotComment } from './utils'
 import music from '@/utils/musicSdk'
@@ -29,7 +30,7 @@ export default ({ musicInfo, onUpdateTotal }: {
         // setIsLoading(false)
         listInfo.current.isLoadError = true
       }
-      throw err
+      return null
     })
   }
   const updateStatus = () => {
@@ -44,9 +45,15 @@ export default ({ musicInfo, onUpdateTotal }: {
   const handleListLoadMore = () => {
     if (listInfo.current.isLoading || listInfo.current.isEnd) return
     const list = listRef.current?.getList() ?? []
+    if (listInfo.current.isLoadError && !list.length) {
+      handleListRefresh()
+      return
+    }
     const page = list.length ? listInfo.current.page + 1 : 1
     listRef.current?.setStatus('loading')
-    void handleGetComment(musicInfo, page).then(({ comments }) => {
+    void handleGetComment(musicInfo, page).then(commentInfo => {
+      if (!commentInfo) return
+      const { comments } = commentInfo
       let isEnd = page >= listInfo.current.maxPage
       if (listInfo.current.isEnd != isEnd) listInfo.current.isEnd = isEnd
       listRef.current?.setList(filterList([...listRef.current.getList(), ...comments]))
@@ -55,7 +62,9 @@ export default ({ musicInfo, onUpdateTotal }: {
 
   const handleListRefresh = () => {
     listRef.current?.setStatus('refreshing')
-    void handleGetComment(musicInfo, 1).then(({ comments, maxPage, total }) => {
+    void handleGetComment(musicInfo, 1).then(commentInfo => {
+      if (!commentInfo) return
+      const { comments, maxPage, total } = commentInfo
       listInfo.current.total = total
       listInfo.current.maxPage = maxPage
       onUpdateTotal(total)
@@ -75,7 +84,12 @@ export default ({ musicInfo, onUpdateTotal }: {
     listInfo.current.isLoadError = false
     listRef.current?.setList([])
     listRef.current?.setStatus('loading')
-    void handleGetComment(musicInfo, 1).then(({ comments, maxPage, total }) => {
+    void handleGetComment(musicInfo, 1).then(commentInfo => {
+      if (!commentInfo) {
+        updateStatus()
+        return
+      }
+      const { comments, maxPage, total } = commentInfo
       listInfo.current.total = total
       listInfo.current.maxPage = maxPage
       onUpdateTotal(total)

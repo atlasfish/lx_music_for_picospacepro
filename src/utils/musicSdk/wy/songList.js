@@ -1,3 +1,4 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 // https://github.com/Binaryify/NeteaseCloudMusicApi/blob/master/module/playlist_catlist.js
 // https://github.com/Binaryify/NeteaseCloudMusicApi/blob/master/module/playlist_hot.js
 // https://github.com/Binaryify/NeteaseCloudMusicApi/blob/master/module/top_playlist.js
@@ -84,6 +85,7 @@ export default {
     // console.log(body)
     let list
     if (body.playlist.trackIds.length == body.privileges.length) {
+      limit = Math.max(limit, body.playlist.trackIds.length)
       list = this.filterListDetail(body)
     } else {
       try {

@@ -1,3 +1,4 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { useMemo, useState, useEffect, memo } from 'react'
 import { View, ScrollView } from 'react-native'
 
@@ -12,6 +13,7 @@ import Text from '@/components/common/Text'
 import { useI18n } from '@/lang'
 import { useVersionDownloadProgressUpdated, useVersionInfo, useVersionInfoIgnoreVersionUpdated } from '@/store/version/hook'
 import ModalContent from './ModalContent'
+import { isSpatial } from '@/xr/platform'
 import { checkUpdate, downloadUpdate, hideModal, setIgnoreVersion } from '@/core/version'
 
 const VersionItem = ({ version, desc }: VersionInfo) => {
@@ -173,8 +175,11 @@ const VersionModal = ({ componentId }: { componentId: string }) => {
     }
   }
 
+  const mobileAction = isSpatial && !versionInfo.isLatest && !versionInfo.isUnknown &&
+    (versionInfo.status === 'idle' || versionInfo.status === 'downloaded')
   return (
     <ModalContent>
+      {isSpatial ? <Text size={16} color={theme['c-font-label']}>{t('xr_upstream_note')}</Text> : null}
       <Content title={title} newVersionInfo={versionInfo.newVersion} />
       { tip.length ? <Text style={styles.tip} color={theme['c-primary-font']}>{tip}</Text> : null }
       <View style={styles.btns}>
@@ -194,7 +199,9 @@ const VersionModal = ({ componentId }: { componentId: string }) => {
           confirmBtn.show
             ? (
                 <Button disabled={confirmBtn.disabled} style={{ ...styles.btn, backgroundColor: theme['c-button-background'] }} onPress={handleConfirm}>
-                  <Text color={theme['c-button-font']}>{confirmBtn.text}</Text>
+                  <Text color={theme['c-button-font']}>{mobileAction
+                    ? t(versionInfo.status === 'downloaded' ? 'xr_mobile_install' : 'xr_mobile_download')
+                    : confirmBtn.text}</Text>
                 </Button>
               )
             : null
@@ -232,8 +239,8 @@ const styles = createStyle({
     marginBottom: 2,
   },
   desc: {
-    fontSize: 13,
-    lineHeight: 18,
+    fontSize: isSpatial ? 16 : 13,
+    lineHeight: isSpatial ? 24 : 18,
   },
   tip: {
     paddingLeft: 15,
@@ -254,7 +261,9 @@ const styles = createStyle({
     paddingLeft: 10,
     paddingRight: 10,
     alignItems: 'center',
-    borderRadius: 4,
+    borderRadius: isSpatial ? 26 : 4,
+    minHeight: isSpatial ? 44 : 0,
+    justifyContent: 'center',
     marginRight: 15,
   },
 })

@@ -1,3 +1,4 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { AppState, NativeEventEmitter, NativeModules } from 'react-native'
 
 const { UtilsModule } = NativeModules
@@ -29,20 +30,39 @@ export const getDeviceName = async(): Promise<string> => {
 
 export const isNotificationsEnabled = UtilsModule.isNotificationsEnabled as () => Promise<boolean>
 
-export const requestNotificationPermission = async() => new Promise<boolean>((resolve) => {
-  let subscription = AppState.addEventListener('change', (state) => {
-    if (state != 'active') return
-    subscription.remove()
-    setTimeout(() => {
-      void isNotificationsEnabled().then(resolve)
-    }, 1000)
+// A settings panel may open beside the player without an activity change. A
+// successful launch only means that Settings opened, never that the user agreed.
+const checkAfterSettings = async(open: () => Promise<boolean>, read: () => Promise<boolean>) => {
+  return new Promise<boolean>(resolve => {
+    let done = false
+    let settle: ReturnType<typeof setTimeout> | undefined
+    const finish = (enabled: boolean) => {
+      if (done) return
+      done = true
+      subscription.remove()
+      clearTimeout(deadline)
+      clearTimeout(settle)
+      clearInterval(poll)
+      resolve(enabled)
+    }
+    const subscription = AppState.addEventListener('change', state => {
+      if (state !== 'active' || done) return
+      clearTimeout(settle)
+      settle = setTimeout(() => { void read().then(finish, () => { finish(false) }) }, 650)
+    })
+    const poll = setInterval(() => {
+      if (AppState.currentState !== 'active') return
+      void read().then(enabled => { if (enabled) finish(true) }, () => { finish(false) })
+    }, 1500)
+    const deadline = setTimeout(() => { finish(false) }, 30000)
+    void open().then(opened => { if (!opened) finish(false) }, () => { finish(false) })
   })
-  UtilsModule.openNotificationPermissionActivity().then((result: boolean) => {
-    if (result) return
-    subscription.remove()
-    resolve(false)
-  })
-})
+}
+
+export const requestNotificationPermission = async() => checkAfterSettings(
+  async() => UtilsModule.openNotificationPermissionActivity() as Promise<boolean>,
+  isNotificationsEnabled,
+)
 
 export const shareText = async(shareTitle: string, title: string, text: string): Promise<void> => {
   UtilsModule.shareText(shareTitle, title, text)
@@ -85,17 +105,7 @@ export const isIgnoringBatteryOptimization = async(): Promise<boolean> => {
   return UtilsModule.isIgnoringBatteryOptimization()
 }
 
-export const requestIgnoreBatteryOptimization = async() => new Promise<boolean>((resolve) => {
-  let subscription = AppState.addEventListener('change', (state) => {
-    if (state != 'active') return
-    subscription.remove()
-    setTimeout(() => {
-      void isIgnoringBatteryOptimization().then(resolve)
-    }, 1000)
-  })
-  UtilsModule.requestIgnoreBatteryOptimization().then((result: boolean) => {
-    if (result) return
-    subscription.remove()
-    resolve(false)
-  })
-})
+export const requestIgnoreBatteryOptimization = async() => checkAfterSettings(
+  async() => UtilsModule.requestIgnoreBatteryOptimization() as Promise<boolean>,
+  isIgnoringBatteryOptimization,
+)

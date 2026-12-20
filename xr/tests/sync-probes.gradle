@@ -1,0 +1,21 @@
+// Applied only by Test-Sync.ps1 via --init-script. Keep normal lab, preview
+// and release outputs intact and give each run two new Android sandboxes.
+gradle.beforeProject { p ->
+    if (p.path != ':app') return
+    def scope = p.findProperty('lxSyncScope')
+    def role = p.findProperty('lxSyncRole')
+    if (scope == null || !(scope ==~ /[a-f0-9]{10}/) || !(role in ['a', 'b'])) {
+        throw new GradleException('Expected a test-only sync scope and role')
+    }
+    p.layout.buildDirectory.set(p.file('../../xr/build/sync-app'))
+    p.pluginManager.withPlugin('com.android.application') {
+        p.extensions.getByName('androidComponents').finalizeDsl { dsl ->
+            def lab = dsl.buildTypes.getByName('lab')
+            if (dsl.defaultConfig.applicationId != 'cn.toside.music.mobile.xr' ||
+                lab.applicationIdSuffix != ".probe${role}") {
+                throw new GradleException('Unexpected fixture base ID')
+            }
+            lab.applicationIdSuffix = ".probe${role}.r${scope}"
+        }
+    }
+}

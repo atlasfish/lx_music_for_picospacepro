@@ -1,3 +1,4 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { memo, useState, useEffect, useRef } from 'react'
 
 import { StyleSheet, View, Keyboard } from 'react-native'
@@ -5,6 +6,7 @@ import type { InputType, InputProps } from '@/components/common/Input'
 import Input from '@/components/common/Input'
 import { useTheme } from '@/store/theme/hook'
 import Text from '@/components/common/Text'
+import { isSpatial } from '@/xr/platform'
 
 
 export interface InputItemProps extends InputProps {
@@ -63,12 +65,13 @@ export default memo(({ value, label, onChanged, ...props }: InputItemProps) => {
   }
   return (
     <View style={styles.container}>
-      <Text style={styles.label} size={14}>{label}</Text>
+      <Text style={styles.label} size={isSpatial ? 16 : 14}>{label}</Text>
       <Input
         value={text}
         ref={inputRef}
         onChangeText={handleSetSelectMode}
-        style={{ ...styles.input, backgroundColor: theme['c-primary-input-background'] }}
+        style={[styles.input, { backgroundColor: theme['c-primary-input-background'] },
+          isSpatial && { minHeight: 60, paddingHorizontal: 18, borderRadius: 18, maxWidth: 540, marginTop: 10, fontSize: 20 }]}
         {...props}
         onBlur={saveValue}
        />

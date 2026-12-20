@@ -1,3 +1,4 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { useRef, useImperativeHandle, forwardRef, useState, useEffect } from 'react'
 import ConfirmAlert, { type ConfirmAlertType } from '@/components/common/ConfirmAlert'
 import Text from '@/components/common/Text'
@@ -13,7 +14,6 @@ import { updateSetting } from '@/core/common'
 import settingState from '@/store/setting/state'
 
 const MAX_MIN = 1440
-const rxp = /([1-9]\d*)/
 const formatTime = (time: number) => {
   // let d = parseInt(time / 86400)
   // d = d ? d.toString() + ':' : ''
@@ -25,21 +25,16 @@ const formatTime = (time: number) => {
   const s = Math.trunc(time % 60).toString().padStart(2, '0')
   return `${hStr}${m}:${s}`
 }
-const Status = () => {
+const Status = ({ spatial }: { spatial: boolean }) => {
   const theme = useTheme()
   const t = useI18n()
   const exitTimeInfo = useTimeoutExitTimeInfo()
+  if (spatial && exitTimeInfo.time < 0 && !exitTimeInfo.isPlayedStop) return null
   return (
     <View style={styles.tip}>
-      {
-      exitTimeInfo.time < 0
-        ? (
-            <Text>{t('timeout_exit_tip_off')}</Text>
-          )
-        : (
-            <Text>{t('timeout_exit_tip_on', { time: formatTime(exitTimeInfo.time) })}</Text>
-          )
-      }
+      {exitTimeInfo.time >= 0
+        ? <Text>{t(spatial ? 'xr_timeout_exit_tip_on' : 'timeout_exit_tip_on', { time: formatTime(exitTimeInfo.time) })}</Text>
+        : !spatial && <Text>{t('timeout_exit_tip_off')}</Text>}
       {exitTimeInfo.isPlayedStop ? <Text color={theme['c-font-label']} size={13}>{t('timeout_exit_btn_wait_tip')}</Text> : null}
     </View>
   )
@@ -81,7 +76,7 @@ const TimeInput = forwardRef<TimeInputType, {}>((props, ref) => {
 })
 
 
-const Setting = () => {
+const Setting = ({ spatial }: { spatial: boolean }) => {
   const t = useI18n()
   const timeoutExitPlayed = useSettingValue('player.timeoutExitPlayed')
   const onCheckChange = (check: boolean) => {
@@ -90,7 +85,7 @@ const Setting = () => {
 
   return (
     <View style={styles.checkbox}>
-      <CheckBox check={timeoutExitPlayed} label={t('timeout_exit_label_isPlayed')} onChange={onCheckChange} />
+      <CheckBox check={timeoutExitPlayed} label={t(spatial ? 'xr_timeout_exit_label_isPlayed' : 'timeout_exit_label_isPlayed')} onChange={onCheckChange} />
     </View>
   )
 }
@@ -143,9 +138,10 @@ export interface TimeoutExitEditModalType {
 }
 interface TimeoutExitEditModalProps {
   timeInfo: ReturnType<typeof useTimeInfo>
+  spatial?: boolean
 }
 
-export default forwardRef<TimeoutExitEditModalType, TimeoutExitEditModalProps>(({ timeInfo }, ref) => {
+export default forwardRef<TimeoutExitEditModalType, TimeoutExitEditModalProps>(({ timeInfo, spatial = false }, ref) => {
   const alertRef = useRef<ConfirmAlertType>(null)
   const timeInputRef = useRef<TimeInputType>(null)
   const [visible, setVisible] = useState(false)
@@ -179,27 +175,23 @@ export default forwardRef<TimeoutExitEditModalType, TimeoutExitEditModalProps>((
     }
     if (!timeInfo.active) return
     stopTimeoutExit()
-    toast(t('timeout_exit_tip_cancel'))
+    toast(t(spatial ? 'xr_timeout_exit_tip_cancel' : 'timeout_exit_tip_cancel'))
   }
   const handleConfirm = () => {
-    let timeStr = timeInputRef.current?.getText() ?? ''
-    if (rxp.test(timeStr)) {
-      // if (timeStr != RegExp.$1) toast(t('input_error'))
-      timeStr = RegExp.$1
-      if (parseInt(timeStr) > MAX_MIN) {
-        toast(t('timeout_exit_tip_max', { num: MAX_MIN }))
-        // timeStr = timeStr.substring(0, timeStr.length - 1)
-        return
-      }
-    } else {
-      if (timeStr.length) toast(t('input_error'))
-      timeStr = ''
-    }
+    const timeStr = timeInputRef.current?.getText() ?? ''
     if (!timeStr) return
-    const time = parseInt(timeStr)
+    const time = Number(timeStr)
+    if (!/^\d+$/.test(timeStr) || time < 1) {
+      toast(t('input_error'))
+      return
+    }
+    if (time > MAX_MIN) {
+      toast(t('timeout_exit_tip_max', { num: MAX_MIN }))
+      return
+    }
     cancelTimeoutExit()
     startTimeoutExit(time * 60)
-    toast(t('timeout_exit_tip_on', { time: formatTime(getTimeoutExitTime()) }))
+    toast(t(spatial ? 'xr_timeout_exit_tip_on' : 'timeout_exit_tip_on', { time: formatTime(getTimeoutExitTime()) }))
     updateSetting({ 'player.timeoutExit': String(time) })
     alertRef.current?.setVisible(false)
   }
@@ -208,18 +200,19 @@ export default forwardRef<TimeoutExitEditModalType, TimeoutExitEditModalProps>((
     visible
       ? <ConfirmAlert
           ref={alertRef}
+          title={spatial ? t('xr_timeout_exit_title') : undefined}
           cancelText={timeInfo.cancelText}
           confirmText={timeInfo.confirmText}
           onCancel={handleCancel}
           onConfirm={handleConfirm}
         >
           <View style={styles.alertContent}>
-            <Status />
+            <Status spatial={spatial} />
             <View style={styles.inputContent}>
               <TimeInput ref={timeInputRef} />
               <Text style={styles.inputLabel}>{t('timeout_exit_min')}</Text>
             </View>
-            <Setting />
+            <Setting spatial={spatial} />
           </View>
         </ConfirmAlert>
       : null

@@ -1,3 +1,4 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { tipDialog } from '@/utils/tools'
 
 export const errorDialog = message => {
@@ -14,6 +15,7 @@ export const sourceVerify = source => {
 
 export const qualitys = ['128k', '320k', 'flac', 'flac24bit']
 export const qualityFilter = (source, types) => {
+  if (!Array.isArray(types)) throw new Error('Invalid quality list')
   types = types.filter(({ type }) => qualitys.includes(type)).map(({ type, size, hash }) => {
     if (size != null && typeof size != 'string') throw new Error(type + ' size type no match')
     if (source == 'kg' && typeof hash != 'string') throw new Error(type + ' hash type no match')
@@ -24,6 +26,7 @@ export const qualityFilter = (source, types) => {
 }
 
 export const dataVerify = (rules, data) => {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Invalid link data')
   const newData = {}
   for (const rule of rules) {
     const val = data[rule.key]
@@ -31,7 +34,7 @@ export const dataVerify = (rules, data) => {
     if (val != null) {
       if (rule.types && !rule.types.includes(typeof val)) throw new Error(rule.key + ' type no match')
       if (rule.max && String(val).length > rule.max) throw new Error(rule.key + ' max length no match')
-      if (rule.min && String(val).length > rule.min) throw new Error(rule.key + ' min length no match')
+      if (rule.min && String(val).length < rule.min) throw new Error(rule.key + ' min length no match')
     }
     newData[rule.key] = val
   }

@@ -1,3 +1,4 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { useState, useRef, useImperativeHandle, forwardRef } from 'react'
 import { View } from 'react-native'
 
@@ -7,6 +8,7 @@ import Input, { type InputType } from '@/components/common/Input'
 import { useTheme } from '@/store/theme/hook'
 import { useI18n } from '@/lang'
 import { createStyle } from '@/utils/tools'
+import { isSpatial } from '@/xr/platform'
 
 interface TitleType {
   updateTitle: (musicInfo: SelectInfo['musicInfo'], selectedList: SelectInfo['selectedList']) => void
@@ -53,6 +55,8 @@ const PositionInput = forwardRef<PositionInputType, {}>((props, ref) => {
   return (
     <Input
       placeholder={t('change_position_tip')}
+      accessibilityLabel={isSpatial ? t('change_position_tip') : undefined}
+      inputMode={isSpatial ? 'numeric' : undefined}
       value={text}
       onChangeText={setText}
       ref={inputRef}
@@ -81,6 +85,7 @@ export interface MusicPositionModalType {
 
 
 export default forwardRef<MusicPositionModalType, MusicPositionModalProps>(({ onUpdatePosition }, ref) => {
+  const t = useI18n()
   const alertRef = useRef<ConfirmAlertType>(null)
   const titleRef = useRef<TitleType>(null)
   const inputRef = useRef<PositionInputType>(null)
@@ -128,6 +133,7 @@ export default forwardRef<MusicPositionModalType, MusicPositionModalProps>(({ on
     visible
       ? <ConfirmAlert
           ref={alertRef}
+          title={isSpatial ? t('change_position') : undefined}
           onConfirm={handleSetMusicPosition}
           onHide={() => inputRef.current?.setText('')}
         >

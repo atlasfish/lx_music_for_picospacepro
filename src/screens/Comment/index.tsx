@@ -1,3 +1,4 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { memo, useMemo, useEffect, useRef, useState, useCallback } from 'react'
 import { View, TouchableOpacity } from 'react-native'
 import PagerView, { type PagerViewOnPageSelectedEvent } from 'react-native-pager-view'
@@ -15,6 +16,9 @@ import PageContent from '@/components/PageContent'
 import playerState from '@/store/player/state'
 import { scaleSizeH } from '@/utils/pixelRatio'
 import { BorderWidths } from '@/theme'
+import { isSpatial } from '@/xr/platform'
+import { Chip, Feedback, p } from '@/xr/Panel'
+import { pop } from '@/navigation'
 
 type ActiveId = 'hot' | 'new'
 
@@ -130,7 +134,13 @@ export default memo(({ componentId }: {
   const commentComponent = useMemo(() => {
     return (
       <View style={styles.container}>
-        <View style={{ ...styles.tabHeader, borderBottomColor: theme['c-border-background'], height: BAR_HEIGHT }}>
+        {isSpatial
+          ? <View style={[p.row, { borderBottomWidth: 1, borderColor: theme['c-border-background'], paddingBottom: 12 }]}>
+              {tabs.map(({ id, label }) => <Chip key={id} flat label={label} selected={id === activeId} onPress={() => { toggleTab(id) }} />)}
+              <View style={p.fill} />
+              <Chip label={t('xr_refresh')} icon="available_updates" onPress={refreshComment} />
+            </View>
+          : <View style={{ ...styles.tabHeader, borderBottomColor: theme['c-border-background'], height: BAR_HEIGHT }}>
           <View style={styles.left}>
             {tabs.map(({ id, label }) => <HeaderItem id={id} label={label} key={id} isActive={activeId == id} onPress={toggleTab} />)}
           </View>
@@ -139,7 +149,7 @@ export default memo(({ componentId }: {
               <Icon name="available_updates" size={20} color={theme['c-600']} />
             </TouchableOpacity>
           </View>
-        </View>
+        </View>}
         <PagerView
           ref={pagerViewRef}
           onPageSelected={onPageSelected}
@@ -155,7 +165,25 @@ export default memo(({ componentId }: {
         </PagerView>
       </View>
     )
-  }, [activeId, musicInfo, onPageSelected, refreshComment, setHotTotal, setNewTotal, tabs, theme, toggleTab])
+  }, [activeId, musicInfo, onPageSelected, refreshComment, setHotTotal, setNewTotal, tabs, theme, toggleTab, t])
+
+  if (isSpatial) {
+    return (
+      <PageContent>
+        <View style={[p.inset, { paddingHorizontal: 38, paddingVertical: 26 }]}>
+          <View style={p.row}>
+            <Chip label={t('back')} icon="chevron-left" onPress={() => { void pop(componentId) }} />
+            {musicInfo ? <Text size={19} style={[p.title, p.fill]} numberOfLines={1} color={theme['c-primary-font']}>
+              {t('comment_title', { name: musicInfo.name, singer: musicInfo.singer })}
+            </Text> : null}
+          </View>
+          {!musicInfo || musicInfo.source === 'local'
+            ? <Feedback text={t('comment_not support')} />
+            : commentComponent}
+        </View>
+      </PageContent>
+    )
+  }
 
   return (
     <PageContent>

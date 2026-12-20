@@ -1,58 +1,42 @@
-name: 🐞 报告错误
-description: 报告一个错误（Bug），请先查看常见问题及搜索 Issue 列表中有无你要提的问题。
-title: "[Bug]: "
+# Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
+name: XR 问题反馈
+description: 反馈 LX Music XR 在 PICO 设备或模拟器上的问题。
 body:
-- type: checkboxes
-  id: check-answer
-  attributes:
-    label: 解决方案检查
-    description: 请确保你已完成以下所有操作
-    options:
-      - label: 我已阅读 [常见问题](https://lyswhut.github.io/lx-music-doc/mobile/faq)，但没有找到解决方案。
-        required: true
-      - label: 我已搜索 [Issue 列表](https://github.com/lyswhut/lx-music-mobile/issues?q=is%3Aissue+)，但没有发现类似的问题。
-        required: true
-- type: textarea
-  id: expected-behavior
-  attributes:
-    label: 预期行为
-    description: 对期望发生的事情的清晰简明描述。
-  validations:
-    required: true
-- type: textarea
-  id: actual-behavior
-  attributes:
-    label: 实际行为
-    description: 对实际发生的事情的清晰简明描述。
-  validations:
-    required: true
-- type: input
-  id: version
-  attributes:
-    label: LX Music 版本
-    description: 你使用什么版本的 LX Music？
-    placeholder: 例如 1.6.0 arm64-v8a
-  validations:
-    required: true
-- type: input
-  id: last-known-working-version
-  attributes:
-    label: 最后正常的版本
-    description: 如果有，请在此处填写最后正常的版本。
-    placeholder: 1.5.0 arm64-v8a
-- type: input
-  id: operating-system-version
-  attributes:
-    label: 操作系统版本
-    description: |
-      你使用什么版本的操作系统？
-      在 Android 上，通常单击「系统设置 > 关于」。
-      各类厂商定制 Android 系统的位置可能有所不同。
-    placeholder: 例如 Android 15
-  validations:
-    required: true
-- type: textarea
-  id: additional-information
-  attributes:
-    label: 附加信息
-    description: 如果你的问题需要进一步解释，或者你所遇到的问题不容易重现，请在此处添加更多信息。（直接把图片/视频拖到编辑框即可添加图片/视频）
+  - type: markdown
+    attributes:
+      value: |
+        请在此仓库反馈 LX Music XR 的问题，提交前可先搜索已有记录。
+        反馈内容和附件会公开。分享截图、录屏或日志前，请遮盖账号、令牌、设备序列号和个人文件路径。
+
+        [搜索 LX Music XR 的问题](https://github.com/atlasfish/lx_music_for_picospacepro/issues)
+  - type: input
+    id: app-version
+    attributes:
+      label: LX Music XR 版本
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: 设备型号或模拟器、PICO OS 版本
+      placeholder: 例如 PICO OS 6 模拟器 6.3.1
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: 复现步骤和实际表现
+      description: 请从打开应用开始描述操作步骤。若问题偶尔出现，可以补充出现频率。
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 预期表现
+    validations:
+      required: true
+  - type: textarea
+    id: attachments
+    attributes:
+      label: 截图、录屏或日志（选填）
+      description: 请仅上传与问题相关的内容，并先处理其中的隐私信息。

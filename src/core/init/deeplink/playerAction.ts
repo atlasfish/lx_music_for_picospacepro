@@ -1,3 +1,4 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { collectMusic, dislikeMusic, pause, play, playNext, playPrev, togglePlay, uncollectMusic } from '@/core/player/player'
 
 export type PlayerAction = 'play' | 'pause' | 'skipNext' | 'skipPrev' | 'togglePlay' | 'collect' | 'uncollect' | 'dislike'
@@ -8,13 +9,13 @@ export const handlePlayerAction = async(action: PlayerAction) => {
       play()
       break
     case 'pause':
-      void pause()
+      await pause()
       break
     case 'skipNext':
-      void playNext()
+      await playNext()
       break
     case 'skipPrev':
-      void playPrev()
+      await playPrev()
       break
     case 'togglePlay':
       togglePlay()
@@ -26,7 +27,7 @@ export const handlePlayerAction = async(action: PlayerAction) => {
       uncollectMusic()
       break
     case 'dislike':
-      void dislikeMusic()
+      await dislikeMusic()
       break
     // default: throw new Error('Unknown action: ' + (action as any ?? ''))
   }

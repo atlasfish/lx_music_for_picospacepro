@@ -1,3 +1,4 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { memo, useMemo } from 'react'
 
 import { StyleSheet, View } from 'react-native'
@@ -71,10 +72,9 @@ export default memo(() => {
   }, [t])
 
   return (
-    <SubTitle title={t('setting_basic_font_size')}>
-      <View style={styles.preview}>
-        <SizeText />
-      </View>
+    <SubTitle title={t('setting_basic_font_size')}
+      detail={<SizeText />}
+      detailStyle={styles.preview}>
       <View style={styles.list}>
         {
           list.map(({ size, name }) => <Item key={size} size={size} label={name} />)

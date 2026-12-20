@@ -1,9 +1,11 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { useMemo, useState, useEffect } from 'react'
 import { View, ScrollView, Alert } from 'react-native'
 import { Navigation } from 'react-native-navigation'
 
 import Button from '@/components/common/Button'
-import { createStyle, openUrl } from '@/utils/tools'
+import { createStyle, openUrl, tipDialog } from '@/utils/tools'
+import { isSpatial } from '@/xr/platform'
 import { useSettingValue } from '@/store/setting/hook'
 import { useTheme } from '@/store/theme/hook'
 import Text from '@/components/common/Text'
@@ -82,7 +84,14 @@ const Footer = ({ componentId }: { componentId: string }) => {
     void Navigation.dismissOverlay(componentId)
     if (!_isAgreePact) {
       setTimeout(() => {
-        Alert.alert(
+        const notify = (title: string, message: string, buttons: Array<{ text: string, onPress: () => void }>) => {
+          if (!isSpatial) {
+            Alert.alert(title, message, buttons)
+            return
+          }
+          void tipDialog({ title, message, btnText: buttons[0].text, bgClose: false }).then(buttons[0].onPress)
+        }
+        notify(
           '',
           Buffer.from('e69cace8bdafe4bbb6e5ae8ce585a8e5858de8b4b9e4b894e5bc80e6ba90efbc8ce5a682e69e9ce4bda0e698afe88ab1e992b1e8b4ade4b9b0e79a84efbc8ce8afb7e79bb4e68ea5e7bb99e5b7aee8af84efbc810a0a5468697320736f667477617265206973206672656520616e64206f70656e20736f757263652e', 'hex').toString(),
           [{
@@ -134,7 +143,7 @@ const Footer = ({ componentId }: { componentId: string }) => {
         isAgreePact
           ? null
           : (
-              <Text selectable style={styles.tip} size={13}>若你（使用者）接受以上协议，请点击下面的“接受”按钮签署本协议；若不接受，请点击“不接受”后退出软件并清除本软件的所有数据。</Text>
+              <Text selectable style={[styles.tip, isSpatial && { borderTopWidth: 1, borderTopColor: theme['c-border-background'], paddingTop: 12, lineHeight: 25 }]} size={isSpatial ? 16 : 13}>若你（使用者）接受以上协议，请点击下面的“接受”按钮签署本协议；若不接受，请点击“不接受”后退出软件并清除本软件的所有数据。</Text>
             )
       }
       <View style={styles.btns}>
@@ -143,12 +152,12 @@ const Footer = ({ componentId }: { componentId: string }) => {
             ? null
             : (
                 <Button style={{ ...styles.btn, backgroundColor: theme['c-button-background'] }} onPress={handleRejct}>
-                  <Text color={theme['c-button-font']}>不接受</Text>
+                  <Text size={isSpatial ? 16 : undefined} color={theme['c-button-font']}>不接受</Text>
                 </Button>
               )
         }
         <Button disabled={confirmBtn.disabled} style={{ ...styles.btn, backgroundColor: theme['c-button-background'] }} onPress={handleConfirm}>
-          <Text color={theme['c-button-font']}>{confirmBtn.text}</Text>
+          <Text size={isSpatial ? 16 : undefined} color={theme['c-button-font']}>{confirmBtn.text}</Text>
         </Button>
       </View>
     </>
@@ -179,19 +188,22 @@ const styles = createStyle({
     paddingRight: 10,
   },
   title: {
-    textAlign: 'center',
+    textAlign: isSpatial ? 'left' : 'center',
+    fontWeight: isSpatial ? '700' : 'normal',
     marginBottom: 15,
   },
   part: {
     marginBottom: 10,
   },
   text: {
-    fontSize: 14,
+    fontSize: isSpatial ? 16 : 14,
+    ...(isSpatial ? { lineHeight: 24 } : {}),
     textAlignVertical: 'bottom',
     marginBottom: 5,
   },
   bold: {
-    fontSize: 14,
+    fontSize: isSpatial ? 16 : 14,
+    ...(isSpatial ? { lineHeight: 24 } : {}),
     textAlignVertical: 'bottom',
     fontWeight: 'bold',
   },
@@ -216,7 +228,9 @@ const styles = createStyle({
     paddingLeft: 10,
     paddingRight: 10,
     alignItems: 'center',
-    borderRadius: 4,
+    borderRadius: isSpatial ? 26 : 4,
+    minHeight: isSpatial ? 56 : 0,
+    justifyContent: 'center',
     marginRight: 15,
   },
 })

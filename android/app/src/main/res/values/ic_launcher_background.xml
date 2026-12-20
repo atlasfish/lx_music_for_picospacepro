@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE. -->
 <resources>
     <color name="ic_launcher_background">#FFFFFF</color>
+    <color name="xr_record">#FFC18F</color>
 </resources>

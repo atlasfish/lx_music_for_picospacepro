@@ -1,9 +1,10 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { createContext } from 'react'
 // import type { RootState } from '@/store'
 
 
 interface InitState {
-  shouldUseDarkColors: boolean
+  shouldUseDarkColors: boolean | null
   theme: LX.ActiveTheme
 }
 
@@ -248,7 +249,7 @@ const theme = {
 }
 
 const state: InitState = {
-  shouldUseDarkColors: false,
+  shouldUseDarkColors: null,
   theme: {
     ...theme,
     'c-app-background': theme['c-primary-light-600-alpha-600'],

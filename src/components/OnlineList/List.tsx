@@ -1,4 +1,5 @@
-import { useMemo, useRef, useState, forwardRef, useImperativeHandle } from 'react'
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
+import { useMemo, useRef, useState, forwardRef, useImperativeHandle, useLayoutEffect } from 'react'
 import { FlatList, type FlatListProps, RefreshControl, View } from 'react-native'
 
 // import { useMusicList } from '@/store/list/hook'
@@ -13,6 +14,7 @@ import { useI18n } from '@/lang'
 import Text from '@/components/common/Text'
 import { handlePlay } from './listAction'
 import { useSettingValue } from '@/store/setting/hook'
+import { isSpatial } from '@/xr/platform'
 
 type FlatListType = FlatListProps<LX.Music.MusicInfoOnline>
 
@@ -20,10 +22,17 @@ export type {
   RowInfoType,
 }
 
+export interface OnlineSelection {
+  active: boolean
+  selectedCount: number
+  loadedCount: number
+}
+
 export interface ListProps {
   onShowMenu: (musicInfo: LX.Music.MusicInfoOnline, index: number, position: Position) => void
   onMuiltSelectMode: () => void
   onSelectAll: (isAll: boolean) => void
+  onSelectionChange?: (selection: OnlineSelection) => void
   onRefresh: () => void
   onLoadMore: () => void
   onPlayList?: (index: number) => void
@@ -31,6 +40,7 @@ export interface ListProps {
   ListHeaderComponent?: FlatListType['ListEmptyComponent']
   checkHomePagerIdle: boolean
   rowType?: RowInfoType
+  fitRows?: number
 }
 export interface ListType {
   setList: (list: LX.Music.MusicInfoOnline[], isAppend: boolean, showSource: boolean) => void
@@ -48,6 +58,7 @@ const List = forwardRef<ListType, ListProps>(({
   onShowMenu,
   onMuiltSelectMode,
   onSelectAll,
+  onSelectionChange,
   onRefresh,
   onLoadMore,
   onPlayList,
@@ -55,6 +66,7 @@ const List = forwardRef<ListType, ListProps>(({
   ListHeaderComponent,
   checkHomePagerIdle,
   rowType,
+  fitRows,
 }, ref) => {
   // const t = useI18n()
   const theme = useTheme()
@@ -68,17 +80,31 @@ const List = forwardRef<ListType, ListProps>(({
   const selectedListRef = useRef<LX.Music.MusicInfoOnline[]>([])
   const [visibleMultiSelect, setVisibleMultiSelect] = useState(false)
   const [status, setStatus] = useState<Status>('idle')
-  const rowInfo = useRef(getRowInfo(rowType))
+  const rowInfo = useRef(isSpatial && rowType === 'medium'
+    ? { rowNum: undefined, rowWidth: '100%' as const }
+    : getRowInfo(rowType))
   const isShowAlbumName = useSettingValue('list.isShowAlbumName')
   const isShowInterval = useSettingValue('list.isShowInterval')
+  const [viewportHeight, setViewportHeight] = useState(0)
+  const rows = isSpatial && fitRows && global.lx.fontSize <= 1 ? fitRows : 0
+  // Trim at most 10% of the row spacing. Shorter viewports can scroll.
+  const fittedHeight = rows ? Math.floor(viewportHeight / rows) : 0
+  const itemHeight = fittedHeight >= ITEM_HEIGHT * 0.9 && fittedHeight < ITEM_HEIGHT ? fittedHeight : ITEM_HEIGHT
   // const currentListIdRef = useRef('')
   // console.log('render music list')
+
+  useLayoutEffect(() => {
+    onSelectionChange?.({ active: visibleMultiSelect, selectedCount: selectedList.length, loadedCount: currentList.length })
+  }, [onSelectionChange, visibleMultiSelect, selectedList.length, currentList.length])
 
   useImperativeHandle(ref, () => ({
     setList(list, isAppend, showSource) {
       setList(list)
       setShowSource(showSource)
-      if (!isAppend && selectedListRef.current.length) setSelectedList(selectedListRef.current = [])
+      if (!isAppend) {
+        if (isSpatial) prevSelectIndexRef.current = -1
+        if (selectedListRef.current.length) setSelectedList(selectedListRef.current = [])
+      }
     },
     setIsMultiSelectMode(isMultiSelectMode) {
       isMultiSelectModeRef.current = isMultiSelectMode
@@ -98,6 +124,7 @@ const List = forwardRef<ListType, ListProps>(({
       } else {
         list = []
       }
+      if (isSpatial) prevSelectIndexRef.current = -1
       selectedListRef.current = list
       setSelectedList(list)
     },
@@ -114,7 +141,8 @@ const List = forwardRef<ListType, ListProps>(({
 
 
   const handleUpdateSelectedList = (newList: LX.Music.MusicInfoOnline[]) => {
-    if (selectedListRef.current.length && newList.length == currentList.length) onSelectAll(true)
+    if (isSpatial) onSelectAll(newList.length > 0 && newList.length === currentList.length)
+    else if (selectedListRef.current.length && newList.length == currentList.length) onSelectAll(true)
     else if (selectedListRef.current.length == currentList.length) onSelectAll(false)
     selectedListRef.current = newList
     setSelectedList(newList)
@@ -131,7 +159,7 @@ const List = forwardRef<ListType, ListProps>(({
         newList.splice(index, 1)
       }
     } else {
-      if (selectedListRef.current.length) {
+      if (selectedListRef.current.length && (!isSpatial || prevSelectIndexRef.current >= 0)) {
         const prevIndex = prevSelectIndexRef.current
         const currentIndex = pressIndex
         if (prevIndex == currentIndex) {
@@ -190,13 +218,14 @@ const List = forwardRef<ListType, ListProps>(({
       onShowMenu={onShowMenu}
       selectedList={selectedList}
       rowInfo={rowInfo.current}
+      itemHeight={itemHeight}
       isShowAlbumName={isShowAlbumName}
       isShowInterval={isShowInterval}
     />
   )
   const getkey: FlatListType['keyExtractor'] = item => item.id
   const getItemLayout: FlatListType['getItemLayout'] = (data, index) => {
-    return { length: ITEM_HEIGHT, offset: ITEM_HEIGHT * index, index }
+    return { length: itemHeight, offset: itemHeight * index, index }
   }
   const refreshControl = useMemo(() => (
     <RefreshControl
@@ -223,7 +252,7 @@ const List = forwardRef<ListType, ListProps>(({
         break
     }
     return (
-      <View style={{ width: '100%', paddingBottom: visibleMultiSelect ? MULTI_SELECT_BAR_HEIGHT : 0 }} >
+      <View style={{ width: '100%', paddingBottom: !isSpatial && visibleMultiSelect ? MULTI_SELECT_BAR_HEIGHT : 0 }} >
         <Footer label={label} onLoadMore={onLoadMore} />
       </View>
     )
@@ -232,6 +261,7 @@ const List = forwardRef<ListType, ListProps>(({
   return (
     <FlatList
       ref={flatListRef}
+      onLayout={rows ? e => { setViewportHeight(e.nativeEvent.layout.height) } : undefined}
       style={styles.list}
       data={currentList}
       numColumns={rowInfo.current.rowNum}

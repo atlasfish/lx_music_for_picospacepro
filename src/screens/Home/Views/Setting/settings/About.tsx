@@ -1,3 +1,4 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { memo } from 'react'
 import { View, TouchableOpacity } from 'react-native'
 
@@ -10,6 +11,10 @@ import { useTheme } from '@/store/theme/hook'
 import { useI18n } from '@/lang'
 import Text from '@/components/common/Text'
 import { showPactModal } from '@/core/common'
+import { XR_PROJECT_URL } from '@/xr/platform'
+import { room } from '@/xr/audition'
+import { Chip } from '@/xr/Panel'
+import SceneCredits from '@/xr/SceneCredits'
 
 // const qqGroupUrl = 'mqqopensdkapi://bizAgent/qm/qr?url=http%3A%2F%2Fqm.qq.com%2Fcgi-bin%2Fqm%2Fqr%3Ffrom%3Dapp%26p%3Dandroid%26jump_from%3Dwebapi%26k%3Du1zyxek8roQAwic44nOkBXtG9CfbAxFw'
 // const qqGroupUrl2 = 'mqqopensdkapi://bizAgent/qm/qr?url=http%3A%2F%2Fqm.qq.com%2Fcgi-bin%2Fqm%2Fqr%3Ffrom%3Dapp%26p%3Dandroid%26jump_from%3Dwebapi%26k%3D-l4kNZ2bPQAuvfCQFFhl1UoibvF5wcrQ'
@@ -59,6 +64,38 @@ export default memo(() => {
     // fontSize: 14,
   } as const
 
+
+  if (room) {
+    return (
+      <Section title={t('setting_about')}>
+        <View style={styles.xrIntro}>
+          <Text size={20} style={styles.heading}>LX Music XR · {room.version}</Text>
+          <Text size={17}>{t('xr_about_preview')}</Text>
+          <View style={styles.xrLinks}>
+            <Chip label={t('xr_about_project')} onPress={() => { void openUrl(XR_PROJECT_URL) }} />
+            <Chip label={t('xr_about_issue')} onPress={() => { void openUrl(XR_PROJECT_URL + '/issues') }} />
+          </View>
+          <SceneCredits />
+          <Text size={20} style={styles.heading}>{t('xr_about_upstream')}</Text>
+          <Text size={17}>{t('xr_about_upstream_author')}</Text>
+          <Text size={17}>{t('xr_about_upstream_free')}</Text>
+          <View style={styles.xrLinks}>
+            <Chip label={t('xr_about_source')} onPress={openHomePage} />
+            <Chip label={t('xr_about_faq')} onPress={openFAQPage} />
+          </View>
+          <Text size={17}>{t('xr_about_upstream_research')}</Text>
+          <Text size={17}>{t('xr_about_upstream_distribution')}</Text>
+          <Text size={17}>{t('xr_about_upstream_accounts')}</Text>
+          <Text size={17}>{t('xr_about_upstream_ads')}</Text>
+          <Text size={17}>{t('xr_about_upstream_signature')}</Text>
+          <View style={styles.xrLinks}>
+            <Chip label={t('xr_about_pact')} onPress={openPactModal} />
+            <Chip label={t('xr_about_pact_online')} onPress={openPartPage} />
+          </View>
+        </View>
+      </Section>
+    )
+  }
 
   return (
     <Section title={t('setting_about')}>
@@ -119,6 +156,19 @@ export default memo(() => {
 })
 
 const styles = createStyle({
+  xrIntro: {
+    marginHorizontal: 15,
+    marginBottom: 10,
+    gap: 12,
+  },
+  heading: {
+    fontWeight: '700',
+  },
+  xrLinks: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
   part: {
     marginLeft: 15,
     marginRight: 15,

@@ -1,3 +1,4 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { forwardRef, useImperativeHandle, useRef } from 'react'
 import { StyleSheet, View, type ViewStyle } from 'react-native'
 
@@ -32,7 +33,7 @@ export default forwardRef<SourceSelectorType, SourceSelectorProps>(({ style, onS
 
 
   return (
-    <View style={StyleSheet.compose<ViewStyle>(styles.selector, style)}>
+    <View style={StyleSheet.compose(styles.selector, style)}>
       <SourceSelector ref={sourceSelectorRef} onSourceChange={onSourceChange} center />
     </View>
   )

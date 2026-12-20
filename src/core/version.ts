@@ -1,3 +1,4 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { compareVer } from '@/utils'
 import { downloadNewVersion, getVersionInfo } from '@/utils/version'
 import versionActions from '@/store/version/action'
@@ -6,9 +7,10 @@ import { getIgnoreVersion, getIgnoreVersionFailTipTime, saveIgnoreVersion, saveI
 import { showVersionModal } from '@/navigation'
 import { Navigation } from 'react-native-navigation'
 import { toast } from '@/utils/tools'
+import { isSpatial } from '@/xr/platform'
 
 export const showModal = () => {
-  if (versionState.showModal) return
+  if (isSpatial || versionState.showModal) return
   versionActions.setVisibleModal(true)
   showVersionModal()
 }
@@ -20,6 +22,7 @@ export const hideModal = (componentId: string) => {
 }
 
 export const checkUpdate = async() => {
+  if (isSpatial) return
   versionActions.setVersionInfo({ status: 'checking' })
   let versionInfo: InitState['versionInfo'] = { ...versionState.versionInfo }
   try {
@@ -69,6 +72,7 @@ export const checkUpdate = async() => {
 }
 
 export const downloadUpdate = () => {
+  if (isSpatial) return
   versionActions.setVersionInfo({ status: 'downloading' })
   versionActions.setProgress({ total: 0, current: 0 })
 

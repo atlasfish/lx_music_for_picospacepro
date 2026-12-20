@@ -1,5 +1,9 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { useImperativeHandle, forwardRef, useMemo, useRef, useState, type Ref } from 'react'
-import { View, Animated, TouchableHighlight } from 'react-native'
+import { View, Animated, Pressable, ScrollView, TouchableHighlight } from 'react-native'
+import { useI18n } from '@/lang'
+import { isSpatial } from '@/xr/platform'
+import SheetFrame from '@/xr/SheetFrame'
 import { useWindowSize } from '@/utils/hooks'
 
 import Modal, { type ModalType } from './Modal'
@@ -75,6 +79,7 @@ const Menu = ({
   center = false,
 }: Props) => {
   const theme = useTheme()
+  const t = useI18n()
   const windowSize = useWindowSize()
   // const fadeAnim = useRef(new Animated.Value(0)).current
   // console.log(buttonPosition)
@@ -120,6 +125,42 @@ const Menu = ({
     // if (menu.disabled) return
     onPress(menu)
     onHide()
+  }
+
+  if (isSpatial) {
+    // Keep the 9–12 playlist actions within four rows without shrinking the hit height.
+    const itemWidth = menus.length > 8 ? '31.3%' : menus.length > 4 ? '48%' : '98%'
+    return (
+    <SheetFrame title={t('xr_more')} close={onHide}>
+      <ScrollView style={{ flexGrow: 0 }} keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ flexDirection: 'row', flexWrap: 'wrap', paddingVertical: 12 }}>
+        {menus.map(menu => {
+          const selected = menu.action === activeId
+          return (
+            <Pressable key={menu.action} accessibilityRole="button" accessibilityLabel={menu.label}
+              accessibilityState={{ selected, disabled: menu.disabled }}
+              disabled={menu.disabled} onPress={() => { if (!selected) menuPress(menu); else onHide() }}
+              style={({ pressed }) => ({
+                width: itemWidth,
+                marginHorizontal: '1%',
+                justifyContent: 'center',
+                paddingHorizontal: 20,
+                paddingVertical: 10,
+                minHeight: 62,
+                marginVertical: 5,
+                borderRadius: 18,
+                opacity: menu.disabled ? 0.5 : 1,
+                borderWidth: 1,
+                borderColor: selected ? theme['c-primary'] : 'transparent',
+                backgroundColor: theme[selected || pressed ? 'c-button-background-selected' : 'c-button-background'],
+              })}>
+              <Text style={{ textAlign: center ? 'center' : 'left' }} color={theme[selected ? 'c-primary-font' : 'c-font']} size={16}>{menu.label}</Text>
+            </Pressable>
+          )
+        })}
+      </ScrollView>
+    </SheetFrame>
+    )
   }
 
   // console.log('render menu')

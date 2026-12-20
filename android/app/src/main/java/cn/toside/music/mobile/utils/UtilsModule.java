@@ -1,3 +1,4 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 package cn.toside.music.mobile.utils;
 
 import android.annotation.SuppressLint;
@@ -246,18 +247,24 @@ public class UtilsModule extends ReactContextBaseJavaModule {
   @ReactMethod
   public void isNotificationsEnabled(final Promise promise) {
     new Thread(() -> {
-      boolean enabled = NotificationPermissionUtil.isNotificationsEnabled(
-        reactContext.getApplicationContext());
-      promise.resolve(enabled);
+      try {
+        promise.resolve(NotificationPermissionUtil.isNotificationsEnabled(
+          reactContext.getApplicationContext()));
+      } catch (RuntimeException e) {
+        promise.resolve(false);
+      }
     }).start();
   }
 
   @ReactMethod
   public void openNotificationPermissionActivity(Promise promise) {
     new Thread(() -> {
-      boolean result = NotificationPermissionUtil.openNotificationPermissionActivity(
-        reactContext.getApplicationContext());
-      promise.resolve(result);
+      try {
+        promise.resolve(NotificationPermissionUtil.openNotificationPermissionActivity(
+          reactContext.getApplicationContext()));
+      } catch (RuntimeException e) {
+        promise.resolve(false);
+      }
     }).start();
   }
 
@@ -359,11 +366,14 @@ public class UtilsModule extends ReactContextBaseJavaModule {
   @ReactMethod
   public void isIgnoringBatteryOptimization(Promise promise) {
     new Thread(() -> {
-      boolean result = BatteryOptimizationUtil.isIgnoringBatteryOptimization(
-        reactContext.getApplicationContext(),
-        reactContext.getPackageName()
-      );
-      promise.resolve(result);
+      try {
+        promise.resolve(BatteryOptimizationUtil.isIgnoringBatteryOptimization(
+          reactContext.getApplicationContext(),
+          reactContext.getPackageName()
+        ));
+      } catch (RuntimeException e) {
+        promise.resolve(false);
+      }
     }).start();
   }
 

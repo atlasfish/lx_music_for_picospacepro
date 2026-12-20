@@ -1,3 +1,4 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 /* eslint-disable @typescript-eslint/no-var-requires */
 import { getUserTheme, saveUserTheme } from '@/utils/data'
 import themes from '@/theme/themes/themes'
@@ -5,7 +6,8 @@ import settingState from '@/store/setting/state'
 import themeState from '@/store/theme/state'
 import { isUrl } from '@/utils'
 import { privateStorageDirectoryPath } from '@/utils/fs'
-import { type ImageSourcePropType } from 'react-native'
+import { type ImageSourcePropType, NativeModules } from 'react-native'
+import { resolveRoomTheme, roomColors } from './room'
 
 export const BG_IMAGES = {
   'china_ink.jpg': require('./images/china_ink.jpg') as ImageSourcePropType,
@@ -47,25 +49,18 @@ type ExtInfoKey = keyof LX.Theme['config']['extInfo']
 const varColorRxp = /^var\((.+)\)$/
 export const buildActiveThemeColors = (theme: LX.Theme): LX.ActiveTheme => {
   let bgImg: ImageSourcePropType | undefined
-  if (theme.isCustom) {
-    if (theme.config.extInfo['bg-image']) {
-      theme.config.extInfo['bg-image'] =
-        isUrl(theme.config.extInfo['bg-image'])
-          ? theme.config.extInfo['bg-image']
-          : `${privateStorageDirectoryPath}/theme_images/${theme.config.extInfo['bg-image']}`
-    }
-  } else {
-    const extInfo = (theme as LocalTheme).config.extInfo
-    if (extInfo['bg-image']) {
-      if (!theme.isDark || !settingState.setting['theme.hideBgDark']) bgImg = BG_IMAGES[extInfo['bg-image']]
-    }
+  const extInfo = { ...theme.config.extInfo }
+  const image = extInfo['bg-image']
+  if (image && (!theme.isDark || !settingState.setting['theme.hideBgDark'])) {
+    if (theme.isCustom) {
+      const uri = isUrl(image) || image.startsWith('file://') ? image : `file://${privateStorageDirectoryPath}/theme_images/${image}`
+      bgImg = { uri }
+    } else bgImg = BG_IMAGES[image as keyof typeof BG_IMAGES]
   }
 
-  theme.config.extInfo = { ...theme.config.extInfo }
-
-  for (const [k, v] of Object.entries(theme.config.extInfo) as Array<[ExtInfoKey, LX.Theme['config']['extInfo'][ExtInfoKey]]>) {
+  for (const [k, v] of Object.entries(extInfo) as Array<[ExtInfoKey, LX.Theme['config']['extInfo'][ExtInfoKey]]>) {
     if (!v.startsWith('var(')) continue
-    theme.config.extInfo[k] = theme.config.themeColors[v.replace(varColorRxp, '$1') as ColorsKey]
+    extInfo[k] = theme.config.themeColors[v.replace(varColorRxp, '$1') as ColorsKey]
   }
 
   return {
@@ -73,7 +68,7 @@ export const buildActiveThemeColors = (theme: LX.Theme): LX.ActiveTheme => {
     name: theme.name,
     isDark: theme.isDark,
     ...theme.config.themeColors,
-    ...theme.config.extInfo,
+    ...extInfo,
     'c-font': theme.config.themeColors['c-850'],
     'c-font-label': theme.config.themeColors['c-450'],
     'c-primary-font': theme.config.themeColors['c-primary'],
@@ -93,45 +88,18 @@ export const buildActiveThemeColors = (theme: LX.Theme): LX.ActiveTheme => {
     'c-content-background': theme.config.themeColors['c-primary-light-1000'],
     'c-border-background': theme.config.themeColors['c-primary-light-100-alpha-700'],
     'bg-image': bgImg,
+    ...(NativeModules.LXRoom ? roomColors(theme, theme.config.themeColors['c-primary'], !!bgImg) : {}),
   } as const
 }
 
 
-// const copyTheme = (theme: LX.Theme): LX.Theme => {
-//   return {
-//     ...theme,
-//     config: {
-//       ...theme.config,
-//       extInfo: { ...theme.config.extInfo },
-//       themeColors: { ...theme.config.themeColors },
-//     },
-//   }
-// }
-// type IDS = LocalTheme['id']
-export const getTheme = async() => {
-  // fs.promises.readdir()
-  const shouldUseDarkColors = themeState.shouldUseDarkColors
-  // let themeId = settingState.setting['theme.id'] == 'auto'
-  //   ? shouldUseDarkColors
-  //     ? settingState.setting['theme.darkId']
-  //     : settingState.setting['theme.lightId']
-  //   // : 'china_ink'
-  //   : settingState.setting['theme.id']
-  let themeId = settingState.setting['common.isAutoTheme'] && shouldUseDarkColors
-    ? 'black'
-    : settingState.setting['theme.id']
-  // themeId = 'naruto'
-  // themeId = 'pink'
-  // themeId = 'black'
-  let theme: LocalTheme | LX.Theme | undefined = themes.find(theme => theme.id == themeId)
-  if (!theme) {
-    userThemes = await getUserTheme()
-    theme = userThemes.find(theme => theme.id == themeId)
-    if (!theme) {
-      themeId = settingState.setting['theme.id'] == 'auto' && shouldUseDarkColors ? 'black' : 'green'
-      theme = themes.find(theme => theme.id == themeId) as LX.Theme
-    }
-  }
-
-  return theme
+export const getTheme = async(): Promise<LX.Theme> => {
+  const settings = settingState.setting
+  const preferred = settings['common.isAutoTheme'] ? themeState.shouldUseDarkColors : null
+  const id = resolveRoomTheme(settings, preferred)
+  const theme: LX.Theme | undefined = themes.find(t => t.id === id) ??
+    (await getAllThemes()).userThemes.find(t => t.id === id)
+  if (theme && (preferred == null || theme.isDark === preferred)) return theme
+  // Backups can refer to user themes no longer installed on this device.
+  return themes.find(t => t.id === (preferred === false ? 'xr_day' : 'black'))!
 }

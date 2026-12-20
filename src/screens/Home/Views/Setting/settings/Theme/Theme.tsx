@@ -1,8 +1,8 @@
-import { memo, useCallback, useEffect, useMemo, useState } from 'react'
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
+import { memo, useEffect, useState } from 'react'
 import { View, TouchableOpacity, type ImageSourcePropType } from 'react-native'
 import { setTheme } from '@/core/theme'
 import { useI18n } from '@/lang'
-import { useSettingValue } from '@/store/setting/hook'
 import { useTheme } from '@/store/theme/hook'
 
 import SubTitle from '../../components/SubTitle'
@@ -13,27 +13,22 @@ import { scaleSizeH } from '@/utils/pixelRatio'
 import { Icon } from '@/components/common/Icon'
 import ImageBackground from '@/components/common/ImageBackground'
 
-const useActive = (id: string) => {
-  const activeThemeId = useSettingValue('theme.id')
-  const isActive = useMemo(() => activeThemeId == id, [activeThemeId, id])
-  return isActive
-}
-
-const ThemeItem = ({ id, name, color, image, setTheme, showAll }: {
+const ThemeItem = ({ id, name, color, image, dark, showAll }: {
   id: string
   name: string
   color: string
   showAll: boolean
   image?: ImageSourcePropType
-  setTheme: (id: string) => void
+  dark: boolean
 }) => {
   const theme = useTheme()
-  const isActive = useActive(id)
+  const isActive = theme.id === id
 
   return (
     showAll || isActive ? (
-      <TouchableOpacity style={{ ...styles.item, width: scaleSizeH(ITEM_HEIGHT) }} activeOpacity={0.5} onPress={() => { setTheme(id) }}>
-        <View style={{ ...styles.colorContent, width: scaleSizeH(COLOR_ITEM_HEIGHT), borderColor: isActive ? color : 'transparent' }}>
+      <TouchableOpacity style={{ ...styles.item, width: scaleSizeH(ITEM_HEIGHT) }} activeOpacity={0.5} onPress={() => { setTheme(id, dark) }}
+        accessibilityRole="radio" accessibilityState={{ selected: isActive }} accessibilityLabel={name}>
+        <View style={{ ...styles.colorContent, width: scaleSizeH(COLOR_ITEM_HEIGHT), borderColor: isActive ? theme['c-primary'] : 'transparent' }}>
           {
             image
               ? <ImageBackground style={{ ...styles.imageContent, width: scaleSizeH(IMAGE_HEIGHT), backgroundColor: color }}
@@ -42,7 +37,7 @@ const ThemeItem = ({ id, name, color, image, setTheme, showAll }: {
               : <View style={{ ...styles.imageContent, width: scaleSizeH(IMAGE_HEIGHT), backgroundColor: color }}></View>
             }
         </View>
-        <Text style={styles.name} size={12} color={isActive ? color : theme['c-font']} numberOfLines={1}>{name}</Text>
+        <Text style={styles.name} size={12} color={isActive ? theme['c-primary'] : theme['c-font']} numberOfLines={1}>{name}</Text>
       </TouchableOpacity>
     ) : null
   )
@@ -77,11 +72,6 @@ export default memo(() => {
   const [showAll, setShowAll] = useState(false)
   const t = useI18n()
   const [themeInfo, setThemeInfo] = useState(initInfo)
-  const setThemeId = useCallback((id: string) => {
-    requestAnimationFrame(() => {
-      setTheme(id)
-    })
-  }, [])
 
   useEffect(() => {
     void getAllThemes().then(setThemeInfo)
@@ -91,7 +81,7 @@ export default memo(() => {
     <SubTitle title={t('setting_basic_theme')}>
       <View style={styles.list}>
         {
-          themeInfo.themes.map(({ id, config }) => {
+          themeInfo.themes.map(({ id, isDark, config }) => {
             return <ThemeItem
               key={id}
               color={config.themeColors['c-theme']}
@@ -99,11 +89,11 @@ export default memo(() => {
               showAll={showAll}
               id={id}
               name={t(`theme_${id}`)}
-              setTheme={setThemeId} />
+              dark={isDark} />
           })
         }
         {
-          themeInfo.userThemes.map(({ id, name, config }) => {
+          themeInfo.userThemes.map(({ id, name, isDark, config }) => {
             return <ThemeItem
               key={id}
               color={config.themeColors['c-theme']}
@@ -111,7 +101,7 @@ export default memo(() => {
               showAll={showAll}
               id={id}
               name={name}
-              setTheme={setThemeId} />
+              dark={isDark} />
           })
         }
         <MoreBtn showAll={showAll} setShowAll={setShowAll} />

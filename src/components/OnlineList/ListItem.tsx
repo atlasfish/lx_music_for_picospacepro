@@ -1,3 +1,4 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { memo, useRef } from 'react'
 import { View, TouchableOpacity } from 'react-native'
 // import Button from '@/components/common/Button'
@@ -10,7 +11,9 @@ import { scaleSizeH } from '@/utils/pixelRatio'
 import { LIST_ITEM_HEIGHT } from '@/config/constant'
 import { createStyle, type RowInfo } from '@/utils/tools'
 
-export const ITEM_HEIGHT = scaleSizeH(LIST_ITEM_HEIGHT)
+import { isSpatial } from '@/xr/platform'
+
+export const ITEM_HEIGHT = isSpatial ? Math.max(90, scaleSizeH(LIST_ITEM_HEIGHT)) : scaleSizeH(LIST_ITEM_HEIGHT)
 
 const useQualityTag = (musicInfo: LX.Music.MusicInfoOnline) => {
   const t = useI18n()
@@ -29,7 +32,7 @@ const useQualityTag = (musicInfo: LX.Music.MusicInfoOnline) => {
   return info
 }
 
-export default memo(({ item, index, showSource, onPress, onLongPress, onShowMenu, selectedList, rowInfo, isShowAlbumName, isShowInterval }: {
+export default memo(({ item, index, showSource, onPress, onLongPress, onShowMenu, selectedList, rowInfo, itemHeight, isShowAlbumName, isShowInterval }: {
   item: LX.Music.MusicInfoOnline
   index: number
   showSource?: boolean
@@ -38,6 +41,7 @@ export default memo(({ item, index, showSource, onPress, onLongPress, onShowMenu
   onShowMenu: (item: LX.Music.MusicInfoOnline, index: number, position: { x: number, y: number, w: number, h: number }) => void
   selectedList: LX.Music.MusicInfoOnline[]
   rowInfo: RowInfo
+  itemHeight: number
   isShowAlbumName: boolean
   isShowInterval: boolean
 }) => {
@@ -55,35 +59,47 @@ export default memo(({ item, index, showSource, onPress, onLongPress, onShowMenu
     }
   }
   const tagInfo = useQualityTag(item)
+  const t = useI18n()
 
   const singer = `${item.singer}${isShowAlbumName && item.meta.albumName ? ` · ${item.meta.albumName}` : ''}`
 
   return (
-    <View style={{ ...styles.listItem, width: rowInfo.rowWidth, height: ITEM_HEIGHT, backgroundColor: isSelected ? theme['c-primary-background-hover'] : 'rgba(0,0,0,0)' }}>
-      <TouchableOpacity style={styles.listItemLeft} onPress={() => { onPress(item, index) }} onLongPress={() => { onLongPress(item, index) }}>
-        <Text style={styles.sn} size={13} color={theme['c-300']}>{index + 1}</Text>
+    <View style={{
+      ...styles.listItem,
+      width: rowInfo.rowWidth,
+      height: itemHeight,
+      borderRadius: isSpatial ? 18 : 0,
+      backgroundColor: isSelected ? theme[isSpatial ? 'c-button-background-selected' : 'c-primary-background-hover'] : 'transparent',
+    }}>
+      <TouchableOpacity style={[styles.listItemLeft, isSpatial && { height: '100%' }]} accessibilityRole="button" accessibilityState={{ selected: isSelected }}
+        onPress={() => { onPress(item, index) }} onLongPress={() => { onLongPress(item, index) }}>
+        {isSpatial && isSelected ? <Icon name="checkbox-marked" rawSize={24} style={styles.sn} color={theme['c-primary']} />
+          : <Text style={styles.sn} size={isSpatial ? 14 : 13} color={theme[isSpatial ? 'c-font-label' : 'c-300']}>{index + 1}</Text>}
         <View style={styles.itemInfo}>
-          <Text numberOfLines={1}>{item.name}</Text>
+          <Text numberOfLines={1} size={isSpatial ? 17 : 15} style={isSpatial ? { fontWeight: '600' } : undefined}>{item.name}</Text>
           <View style={styles.listItemSingle}>
             { tagInfo.type ? <Badge type={tagInfo.type}>{tagInfo.text}</Badge> : null }
             { showSource ? <Badge type="tertiary">{item.source}</Badge> : null }
-            <Text style={styles.listItemSingleText} size={11} color={theme['c-500']} numberOfLines={1}>{singer}</Text>
+            <Text style={styles.listItemSingleText} size={isSpatial ? 14 : 11} color={theme[isSpatial ? 'c-font-label' : 'c-500']} numberOfLines={1}>{singer}</Text>
           </View>
         </View>
         {
           isShowInterval ? (
-            <Text size={12} color={theme['c-250']} numberOfLines={1}>{item.interval}</Text>
+            <Text size={isSpatial ? 14 : 12} color={theme[isSpatial ? 'c-font-label' : 'c-250']} numberOfLines={1}>{item.interval}</Text>
           ) : null
         }
       </TouchableOpacity>
-     <TouchableOpacity onPress={handleShowMenu} ref={moreButtonRef} style={styles.moreButton}>
-        <Icon name="dots-vertical" style={{ color: theme['c-350'] }} size={12} />
+      <TouchableOpacity onPress={handleShowMenu} accessibilityRole="button" accessibilityLabel={t('xr_more')} ref={moreButtonRef}
+        style={isSpatial ? { width: 60, height: 60, alignItems: 'center', justifyContent: 'center' } : styles.moreButton}>
+        <Icon name="dots-vertical" color={theme[isSpatial ? 'c-font' : 'c-350']} size={12} rawSize={isSpatial ? 23 : undefined} />
       </TouchableOpacity>
     </View>
   )
 }, (prevProps, nextProps) => {
   return !!(prevProps.item === nextProps.item &&
+    prevProps.showSource === nextProps.showSource &&
     prevProps.index === nextProps.index &&
+    prevProps.itemHeight === nextProps.itemHeight &&
     prevProps.isShowAlbumName === nextProps.isShowAlbumName &&
     prevProps.isShowInterval === nextProps.isShowInterval &&
     nextProps.selectedList.includes(nextProps.item) == prevProps.selectedList.includes(nextProps.item)

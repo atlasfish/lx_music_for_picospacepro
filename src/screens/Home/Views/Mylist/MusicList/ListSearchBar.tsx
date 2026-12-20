@@ -1,3 +1,4 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { useState, useRef, useCallback, useMemo, forwardRef, useImperativeHandle } from 'react'
 import { Animated, View, TouchableOpacity } from 'react-native'
 
@@ -8,6 +9,8 @@ import { useTheme } from '@/store/theme/hook'
 import { useI18n } from '@/lang'
 import { createStyle } from '@/utils/tools'
 import { BorderWidths } from '@/theme'
+import { isSpatial } from '@/xr/platform'
+import { useSheetBack } from '@/xr/SheetHost'
 
 interface SearchInputProps {
   onSearch: (keywork: string) => void
@@ -15,6 +18,7 @@ interface SearchInputProps {
 type SearchInputType = InputType
 
 const SearchInput = forwardRef<SearchInputType, SearchInputProps>(({ onSearch }, ref) => {
+  const t = useI18n()
   const [text, setText] = useState('')
 
   const handleChangeText = (text: string) => {
@@ -25,7 +29,7 @@ const SearchInput = forwardRef<SearchInputType, SearchInputProps>(({ onSearch },
   return (
     <Input
       onChangeText={handleChangeText}
-      placeholder="Search for something..."
+      placeholder={t('xr_list_search')}
       value={text}
       style={styles.input}
       // onFocus={showTipList}
@@ -49,6 +53,7 @@ export default forwardRef<ListSearchBarType, ListSearchBarProps>(({ onSearch, on
   const t = useI18n()
   // const isGetDetailFailedRef = useRef(false)
   const [visible, setVisible] = useState(false)
+  useSheetBack(visible, onExitSearch)
   const [animatePlayed, setAnimatPlayed] = useState(true)
   const animFade = useRef(new Animated.Value(0)).current
   const animTranslateY = useRef(new Animated.Value(0)).current
@@ -72,6 +77,7 @@ export default forwardRef<ListSearchBarType, ListSearchBarProps>(({ onSearch, on
   const handleShow = useCallback(() => {
     // console.log('show List')
     setVisible(true)
+    if (isSpatial) return
     setAnimatPlayed(false)
     requestAnimationFrame(() => {
       animTranslateY.setValue(-20)
@@ -94,6 +100,7 @@ export default forwardRef<ListSearchBarType, ListSearchBarProps>(({ onSearch, on
   }, [animFade, animTranslateY])
 
   const handleHide = useCallback(() => {
+    if (isSpatial) { setVisible(false); return }
     setAnimatPlayed(false)
     Animated.parallel([
       Animated.timing(animFade, {
@@ -106,7 +113,7 @@ export default forwardRef<ListSearchBarType, ListSearchBarProps>(({ onSearch, on
         duration: 200,
         useNativeDriver: true,
       }),
-    ]).start(finished => {
+    ]).start(({ finished }) => {
       if (!finished) return
       setVisible(false)
       setAnimatPlayed(true)
@@ -116,9 +123,9 @@ export default forwardRef<ListSearchBarType, ListSearchBarProps>(({ onSearch, on
 
   const animaStyle = useMemo(() => ({
     ...styles.container,
-    // backgroundColor: theme['c-content-background'],
+    backgroundColor: isSpatial ? theme['c-main-background'] : undefined,
     borderBottomColor: theme['c-border-background'],
-    opacity: animFade, // Bind opacity to animated value
+    opacity: isSpatial ? 1 : animFade,
     transform: [
       { translateY: animTranslateY },
     ],

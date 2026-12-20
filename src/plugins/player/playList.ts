@@ -1,3 +1,4 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import TrackPlayer, { State } from 'react-native-track-player'
 import BackgroundTimer from 'react-native-background-timer'
 import { defaultUrl } from '@/config'
@@ -9,11 +10,12 @@ import playerState from '@/store/player/state'
 const list: LX.Player.Track[] = []
 
 const defaultUserAgent = 'Mozilla/5.0 (Linux; Android 10; Pixel 3) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/79.0.3945.79 Mobile Safari/537.36'
-const httpRxp = /^(https?:\/\/.+|\/.+)/
+const artworkUri = /^(?:(?:https?|file|content):\/\/|\/).+/i
 
 export const state = {
   isPlaying: false,
   prevDuration: -1,
+  musicId: null as string | null,
 }
 
 const formatMusicInfo = (musicInfo: LX.Player.PlayMusic) => {
@@ -44,7 +46,7 @@ const buildTracks = (musicInfo: LX.Player.PlayMusic, url?: LX.Player.Track['url'
   const track = [] as LX.Player.Track[]
   const isShowNotificationImage = settingState.setting['player.isShowNotificationImage']
   const album = mInfo.album || undefined
-  const artwork = isShowNotificationImage && mInfo.pic && httpRxp.test(mInfo.pic) ? mInfo.pic : undefined
+  const artwork = isShowNotificationImage && mInfo.pic && artworkUri.test(mInfo.pic) ? mInfo.pic : undefined
   const lyric = getCurrentFullLyric(mInfo.id)
   if (url) {
     track.push({
@@ -120,29 +122,27 @@ export const getCurrentTrack = async() => {
 }
 
 export const updateMetaData = async(musicInfo: LX.Player.MusicInfo, isPlay: boolean, force = false) => {
-  if (!force && isPlay == state.isPlaying) {
-    const duration = await TrackPlayer.getDuration()
-    if (state.prevDuration != duration) {
-      state.prevDuration = duration
-      const trackInfo = await getCurrentTrack()
-      if (trackInfo && musicInfo) {
-        delayUpdateMusicInfo(musicInfo)
-      }
-    }
-  } else {
-    const [duration, trackInfo] = await Promise.all([TrackPlayer.getDuration(), getCurrentTrack()])
-    state.prevDuration = duration
-    if (trackInfo && musicInfo) {
-      delayUpdateMusicInfo(musicInfo)
-    }
-  }
+  const id = musicInfo.id
+  if (!id) return
+  const result = await Promise.all([TrackPlayer.getDuration(), getCurrentTrack()]).catch(() => null)
+  if (!result || id !== playerState.musicInfo.id) return
+  const [duration, trackInfo] = result
+  if (trackInfo?.musicId !== id) return
+  if (!force && state.musicId === id && isPlay === state.isPlaying && state.prevDuration === duration) return
+  state.musicId = id
+  state.prevDuration = duration
+  delayUpdateMusicInfo(musicInfo)
 }
 
 export const initTrackInfo = async(musicInfo: LX.Player.PlayMusic, mInfo: LX.Player.MusicInfo) => {
   const tracks = buildTracks(musicInfo)
   await TrackPlayer.add(tracks).then(() => list.push(...tracks))
   const queue = await TrackPlayer.getQueue() as LX.Player.Track[]
-  await TrackPlayer.skip(queue.findIndex(t => t.id == tracks[0].id))
+  const index = queue.findIndex(t => t.id === tracks[0].id)
+  if (index < 0 || mInfo.id !== playerState.musicInfo.id) return
+  await TrackPlayer.skip(index)
+  state.musicId = mInfo.id
+  state.prevDuration = playerState.progress.maxPlayTime
   delayUpdateMusicInfo(mInfo)
 }
 
@@ -195,7 +195,6 @@ export const playMusic = (musicInfo: LX.Player.PlayMusic, url: string, time: num
 
 // let musicId = null
 // let duration = 0
-let prevArtwork: string | undefined
 const updateMetaInfo = async(mInfo: LX.Player.MusicInfo) => {
   const isShowNotificationImage = settingState.setting['player.isShowNotificationImage']
   // const mInfo = formatMusicInfo(musicInfo)
@@ -211,8 +210,8 @@ const updateMetaInfo = async(mInfo: LX.Player.MusicInfo) => {
   // }
   // console.log('+++++updateMetaInfo+++++', mInfo.name)
   state.isPlaying = await TrackPlayer.getState() == State.Playing
-  let artwork = isShowNotificationImage ? mInfo.pic ?? prevArtwork : undefined
-  if (mInfo.pic) prevArtwork = mInfo.pic
+  if (mInfo.id !== playerState.musicInfo.id) return
+  const artwork = isShowNotificationImage && mInfo.pic && artworkUri.test(mInfo.pic) ? mInfo.pic : undefined
   let title: string
   let artist: string
   if (playerState.lastLyric == null) {
@@ -227,7 +226,7 @@ const updateMetaInfo = async(mInfo: LX.Player.MusicInfo) => {
     artist,
     album: mInfo.album ?? undefined,
     artwork,
-    duration: state.prevDuration || 0,
+    duration: state.musicId === mInfo.id && state.prevDuration > 0 ? state.prevDuration : playerState.progress.maxPlayTime,
     lyric: getCurrentFullLyric(mInfo.id),
   }, state.isPlaying)
 }
@@ -274,11 +273,16 @@ const debounceUpdateMetaInfoTools = {
   },
   init() {
     return this.debounce(async(musicInfo: LX.Player.MusicInfo) => {
-      this.musicInfo = musicInfo
+      // The store mutates its current metadata object on the next track.
+      const snapshot = { ...musicInfo }
+      this.musicInfo = snapshot
       return this.updateMetaPromise.then(() => {
         // console.log('run')
-        if (this.musicInfo?.id === musicInfo.id) {
-          this.updateMetaPromise = updateMetaInfo(musicInfo)
+        if (this.musicInfo === snapshot) {
+          this.updateMetaPromise = updateMetaInfo(snapshot).catch(() => {
+            // A transient media session restart must not block all subsequent updates.
+            console.warn('Notification metadata unavailable')
+          })
         }
       })
     })

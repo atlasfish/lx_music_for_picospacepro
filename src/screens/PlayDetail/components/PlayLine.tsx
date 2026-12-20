@@ -1,3 +1,4 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { forwardRef, useImperativeHandle, useRef, useState } from 'react'
 import { type NativeScrollEvent, type NativeSyntheticEvent, View, TouchableOpacity, Animated } from 'react-native'
 import Text from '@/components/common/Text'
@@ -18,11 +19,12 @@ export interface PlayLineType {
 
 export interface PlayLineProps {
   onPlayLine: (time: number) => void
+  centered?: boolean
 }
 
 const ANIMATION_DURATION = 300
 
-export default forwardRef<PlayLineType, PlayLineProps>(({ onPlayLine }, ref) => {
+export default forwardRef<PlayLineType, PlayLineProps>(({ onPlayLine, centered = false }, ref) => {
   const theme = useTheme()
   const [scrollInfo, setScrollInfo] = useState<NativeSyntheticEvent<NativeScrollEvent>['nativeEvent'] | null>(null)
   const [listLayoutInfo, setListLayoutInfo] = useState<{ spaceHeight: number, lineHeights: number[] }>({ spaceHeight: 0, lineHeights: [] })
@@ -68,7 +70,7 @@ export default forwardRef<PlayLineType, PlayLineProps>(({ onPlayLine }, ref) => 
   }
 
   if (!scrollInfo || !visible) return null
-  const offset = scrollInfo.contentOffset.y + scrollInfo.layoutMeasurement.height * 0.4
+  const offset = scrollInfo.contentOffset.y + scrollInfo.layoutMeasurement.height * (centered ? 0.5 : 0.4)
   let lineOffset = listLayoutInfo.spaceHeight
   let targetLineNum = -1
   for (let line = 0; line < listLayoutInfo.lineHeights.length; line++) {
@@ -81,7 +83,7 @@ export default forwardRef<PlayLineType, PlayLineProps>(({ onPlayLine }, ref) => 
   const time = lyricLines[targetLineNum]?.time ?? 0
   const timeLabel = formatPlayTime2(time / 1000)
   return (
-    <Animated.View style={{ ...styles.playLine, opacity: opsAnim }}>
+    <Animated.View style={{ ...styles.playLine, top: centered ? '50%' : '40%', opacity: opsAnim }}>
       <Text style={styles.label} color={theme['c-primary-font']} size={13}>{timeLabel}</Text>
       <View style={styles.lineContent}>
         <View style={{ ...styles.line, borderBottomColor: theme['c-primary-alpha-700'] }} />
@@ -97,7 +99,6 @@ const styles = createStyle({
   playLine: {
     position: 'absolute',
     width: '100%',
-    top: '40%',
     left: 0,
     height: 2,
     // paddingTop: 5,

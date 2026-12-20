@@ -1,3 +1,4 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 /* eslint-disable @typescript-eslint/no-misused-promises */
 import TrackPlayer, { State as TPState, Event as TPEvent } from 'react-native-track-player'
 // import { store } from '@/store'
@@ -72,8 +73,8 @@ const registerPlaybackService = async() => {
     global.app_event.playerError()
   })
 
-  TrackPlayer.addEventListener(TPEvent.RemoteSeek, async({ position }) => {
-    global.app_event.setProgress(position as number)
+  TrackPlayer.addEventListener(TPEvent.RemoteSeek, ({ position }) => {
+    if (typeof position === 'number' && Number.isFinite(position)) global.app_event.setProgress(position)
   })
 
   TrackPlayer.addEventListener(TPEvent.PlaybackState, async info => {
@@ -110,9 +111,12 @@ const registerPlaybackService = async() => {
     // console.log('currentIsPlaying', currentIsPlaying, global.lx.playInfo.isPlaying)
     // void updateMetaData(global.lx.store_playMusicInfo.musicInfo, currentIsPlaying)
   })
+  let change = 0
   TrackPlayer.addEventListener(TPEvent.PlaybackTrackChanged, async info => {
-    // console.log('PlaybackTrackChanged====>', info)
-    global.lx.playerTrackId = await getCurrentTrackId()
+    const revision = ++change
+    const current = await getCurrentTrackId().catch(() => null)
+    if (revision !== change || current === null) return
+    global.lx.playerTrackId = current ?? ''
     if (info.track == null) return
     if (global.lx.isPlayedStop) return handleExitApp('Timeout Exit')
 
@@ -120,6 +124,7 @@ const registerPlaybackService = async() => {
     if (isEmpty()) {
       // console.log('====TEMP PAUSE====')
       await TrackPlayer.pause()
+      if (revision !== change) return
       global.app_event.playerPause()
       global.app_event.pause()
       global.app_event.playerEnded()

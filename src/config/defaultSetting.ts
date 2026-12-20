@@ -1,7 +1,8 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 const defaultSetting: LX.AppSetting = {
   version: '2.2',
   'common.isAutoTheme': false,
-  'common.langId': null,
+  'common.langId': 'zh_cn',
   'common.apiSource': '',
   'common.sourceNameType': 'alias',
   'common.shareType': 'system',
@@ -36,12 +37,13 @@ const defaultSetting: LX.AppSetting = {
   'player.isShowBluetoothFullLyric': false,
 
   // 'playDetail.isZoomActiveLrc': false,
-  // 'playDetail.isShowLyricProgressSetting': false,
+  'playDetail.lyricOffset': 0,
   'playDetail.style.align': 'left',
   'playDetail.vertical.style.lrcFontSize': 210,
   'playDetail.horizontal.style.lrcFontSize': 220,
   'playDetail.isShowLyricProgressSetting': false,
 
+  'xr.showDesktopLyric': false,
   'desktopLyric.enable': false,
   'desktopLyric.isLock': false,
   'desktopLyric.width': 100,
@@ -73,19 +75,13 @@ const defaultSetting: LX.AppSetting = {
   'sync.enable': false,
 
   // 'theme.id': 'blue_plus',
-  'theme.id': 'green',
-  'theme.lightId': 'green',
+  'theme.id': 'black',
+  'theme.lightId': 'xr_day',
   'theme.darkId': 'black',
-  'theme.hideBgDark': false,
+  'theme.hideBgDark': true,
   'theme.dynamicBg': false,
   'theme.fontShadow': false,
 }
 
-
-// 使用新年皮肤
-if (new Date().getMonth() < 2) {
-  defaultSetting['theme.id'] = 'happy_new_year'
-  defaultSetting['desktopLyric.style.lyricPlayedColor'] = 'rgba(255, 18, 34, 1)'
-}
 
 export default defaultSetting

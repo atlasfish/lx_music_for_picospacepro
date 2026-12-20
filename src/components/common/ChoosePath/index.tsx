@@ -1,3 +1,4 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { useState, useRef, forwardRef, useImperativeHandle } from 'react'
 // import { StyleSheet, View, Text, StatusBar, ScrollView } from 'react-native'
 
@@ -12,6 +13,7 @@ import { useUnmounted } from '@/utils/hooks'
 import settingState from '@/store/setting/state'
 import { log } from '@/utils/log'
 import { updateSetting } from '@/core/common'
+import { isSpatial } from '@/xr/platform'
 
 export interface ReadOptions {
   title: string
@@ -104,7 +106,8 @@ export default forwardRef<ChoosePathType, ChoosePathProps>(({
       if (result) {
         listRef.current?.show(readOptions.current.title, '', readOptions.current.dirOnly, readOptions.current.filter)
       } else {
-        toast(t('storage_permission_tip_disagree'), 'long')
+        if (isSpatial) toast(t('xr_storage_denied'))
+        else toast(t('storage_permission_tip_disagree'), 'long')
       }
     })
   }
@@ -118,6 +121,7 @@ export default forwardRef<ChoosePathType, ChoosePathProps>(({
       <List ref={listRef} onConfirm={onPathConfirm} />
       <ConfirmAlert
         ref={confirmAlertRef}
+        title={isSpatial ? t('xr_storage_title') : undefined}
         onCancel={handleTipsCancel}
         onConfirm={handleTipsConfirm}
         bgHide={false}
@@ -125,7 +129,8 @@ export default forwardRef<ChoosePathType, ChoosePathProps>(({
         showConfirm={!deny}
         cancelText={t('disagree')}
         confirmText={t('agree')}
-        text={t(deny ? 'storage_permission_tip_disagree_ask_again' : 'storage_permission_tip_request')} />
+        text={isSpatial ? t(deny ? 'xr_storage_settings' : 'xr_storage_allow')
+          : t(deny ? 'storage_permission_tip_disagree_ask_again' : 'storage_permission_tip_request')} />
     </>
   )
 })

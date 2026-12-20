@@ -1,3 +1,4 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 //! 更新默认主题配置后，需要执行 npm run build:theme 重新构建index.json
 
 const fs = require('fs')
@@ -5,6 +6,23 @@ const path = require('path')
 const { createThemeColors } = require('./utils')
 
 const defaultThemes = [
+  {
+    id: 'xr_day',
+    name: '日间',
+    isDark: false,
+    config: {
+      primary: 'rgb(147, 69, 22)',
+      font: 'rgb(36, 39, 45)',
+      'c-app-background': '#F6F3ED',
+      'c-main-background': '#F6F3ED',
+      'bg-image': '',
+      'bg-image-position': 'center',
+      'bg-image-size': 'cover',
+      'c-badge-primary': 'var(c-primary)',
+      'c-badge-secondary': '#285E75',
+      'c-badge-tertiary': '#815422',
+    },
+  },
   {
     id: 'green',
     name: '绿意盎然',

@@ -1,3 +1,4 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import TrackPlayer from 'react-native-track-player'
 import { updateOptions, setVolume, setPlaybackRate, migratePlayerCache } from './utils'
 
@@ -16,15 +17,15 @@ import { updateOptions, setVolume, setPlaybackRate, migratePlayerCache } from '.
 //   })
 // }
 
-const initial = async({ volume, playRate, cacheSize, isHandleAudioFocus, isEnableAudioOffload }: {
+interface SetupOptions {
   volume: number
   playRate: number
   cacheSize: number
   isHandleAudioFocus: boolean
   isEnableAudioOffload: boolean
-}) => {
-  if (global.lx.playerStatus.isIniting || global.lx.playerStatus.isInitialized) return
-  global.lx.playerStatus.isIniting = true
+}
+
+const setup = async({ volume, playRate, cacheSize, isHandleAudioFocus, isEnableAudioOffload }: SetupOptions) => {
   console.log('Cache Size', cacheSize * 1024)
   await migratePlayerCache()
   await TrackPlayer.setupPlayer({
@@ -35,16 +36,33 @@ const initial = async({ volume, playRate, cacheSize, isHandleAudioFocus, isEnabl
     audioOffload: isEnableAudioOffload,
     autoUpdateMetadata: false,
   })
-  global.lx.playerStatus.isInitialized = true
-  global.lx.playerStatus.isIniting = false
-  await updateOptions()
-  await setVolume(volume)
-  await setPlaybackRate(playRate)
+  try {
+    await updateOptions()
+    await setVolume(volume)
+    await setPlaybackRate(playRate)
+    global.lx.playerStatus.isInitialized = true
+  } catch (err) {
+    // Roll back only the just-created, not yet usable native service.
+    await TrackPlayer.destroy().catch(() => {})
+    throw err
+  }
   // listenEvent()
 }
 
+// Two rapid presses can arrive before the native player is ready.
+let pending: Promise<void> | null = null
+const initial = async(options: SetupOptions) => {
+  if (pending) return pending
+  if (global.lx.playerStatus.isInitialized) return
+  global.lx.playerStatus.isIniting = true
+  pending = setup(options).finally(() => {
+    global.lx.playerStatus.isIniting = false
+    pending = null
+  })
+  return pending
+}
 
-const isInitialized = () => global.lx.playerStatus.isInitialized
+const isInitialized = () => global.lx.playerStatus.isInitialized && !pending
 
 
 export {

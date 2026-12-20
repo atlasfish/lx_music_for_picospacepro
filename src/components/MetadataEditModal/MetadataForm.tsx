@@ -1,5 +1,9 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { useImperativeHandle, forwardRef, useState, useCallback, useRef } from 'react'
 import { View } from 'react-native'
+import Text from '@/components/common/Text'
+import { isSpatial } from '@/xr/platform'
+import { setSpText } from '@/utils/pixelRatio'
 import { TEMP_FILE_PATH, createStyle, toast } from '@/utils/tools'
 import InputItem from './InputItem'
 import { useI18n } from '@/lang'
@@ -174,16 +178,15 @@ export default forwardRef<MetadataFormType, {}>((props, ref) => {
     })
   }, [])
 
-  return (
-    <View style={styles.container}>
-      <TextAreaItem
-        value={fileName}
-        label={global.i18n.t('metadata_edit_modal_file_name')}
-        numberOfLines={2}
-        scrollEnabled
-        style={{ ...styles.pathText, color: theme['c-primary-font'] }}
-      />
-
+  const parseName = (
+    <ParseName
+      fileName={fileName}
+      onNameChanged={handleUpdateName}
+      onSingerChanged={handleUpdateSinger}
+    />
+  )
+  const fields = (
+    <>
       <InputItem
         value={data.name}
         label={t('metadata_edit_modal_form_name')}
@@ -194,16 +197,37 @@ export default forwardRef<MetadataFormType, {}>((props, ref) => {
         label={t('metadata_edit_modal_form_singer')}
         onChanged={handleUpdateSinger}
         keyboardType="name-phone-pad" />
-      <ParseName
-        fileName={fileName}
-        onNameChanged={handleUpdateName}
-        onSingerChanged={handleUpdateSinger}
-      />
+      {!isSpatial && parseName}
       <InputItem
         value={data.albumName}
         label={t('metadata_edit_modal_form_album_name')}
         onChanged={handleUpdateAlbumName}
         keyboardType="name-phone-pad" />
+    </>
+  )
+
+  return (
+    <View style={isSpatial ? { width: '100%' } : styles.container}>
+      {isSpatial
+        ? <>
+            <View style={{ flexDirection: 'row', gap: 16, marginBottom: 12 }}>
+              <Text size={14} style={{ lineHeight: setSpText(20) }}>{t('metadata_edit_modal_file_name')}</Text>
+              <Text selectable size={14} color={theme['c-primary-font']}
+                style={{ flex: 1, minHeight: 34, lineHeight: setSpText(20), paddingBottom: 6 }}>{fileName}</Text>
+            </View>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 16 }}>{fields}</View>
+            {parseName}
+          </>
+        : <>
+            <TextAreaItem
+              value={fileName}
+              label={t('metadata_edit_modal_file_name')}
+              numberOfLines={2}
+              scrollEnabled
+              style={{ ...styles.pathText, color: theme['c-primary-font'] }}
+            />
+            {fields}
+          </>}
 
       <PicItem
         value={data.pic}

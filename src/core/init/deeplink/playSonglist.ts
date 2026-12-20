@@ -1,44 +1,28 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { LIST_IDS } from '@/config/constant'
 import { setTempList } from '@/core/list'
 import { playList } from '@/core/player/player'
 import { getListDetail, getListDetailAll } from '@/core/songlist'
 import listState from '@/store/list/state'
 
-const getListPlayIndex = (list: LX.Music.MusicInfoOnline[], index?: number) => {
-  if (index == null) {
-    index = 1
-  } else {
-    if (index < 1) index = 1
-    else if (index > list.length) index = list.length
+let request = 0
+export const playSonglist = async(source: LX.OnlineSource, link: string | number, playIndex?: number) => {
+  const token = ++request
+  const id = String(link).trim()
+  if (!id) throw new Error('Missing playlist')
+  const listId = `${source}__${id}`
+  const requested = playIndex && Number.isFinite(playIndex) ? Math.max(1, Math.trunc(playIndex)) : 1
+  const first = (await getListDetail(id, source, 1)).list
+  if (token !== request) return
+  const started = requested <= first.length
+  if (started) {
+    await setTempList(listId, first)
+    if (token !== request) return
+    await playList(LIST_IDS.TEMP, requested - 1)
   }
-  return index - 1
-}
-
-const playSongListDetail = async(source: LX.OnlineSource, link: string, playIndex?: number) => {
-  // console.log(source, link, playIndex)
-  if (link == null) return
-  let isPlayingList = false
-  const id = decodeURIComponent(link)
-  const playListId = `${source}__${decodeURIComponent(link)}`
-  let list = (await getListDetail(id, source, 1)).list
-  if (playIndex == null || list.length > playIndex) {
-    isPlayingList = true
-    await setTempList(playListId, list)
-    await playList(LIST_IDS.TEMP, getListPlayIndex(list, playIndex))
-  }
-  list = await getListDetailAll(source, id)
-  if (isPlayingList) {
-    if (listState.tempListMeta.id == id) await setTempList(playListId, list)
-  } else {
-    await setTempList(playListId, list)
-    await playList(LIST_IDS.TEMP, getListPlayIndex(list, playIndex))
-  }
-}
-export const playSonglist = async(source: LX.OnlineSource, link: string, playIndex?: number) => {
-  try {
-    await playSongListDetail(source, link, playIndex)
-  } catch (err) {
-    console.error(err)
-    throw new Error('Get play list failed.')
-  }
+  const list = await getListDetailAll(source, id)
+  if (token !== request || (started && listState.tempListMeta.id !== listId)) return
+  if (!list.length) throw new Error('Empty playlist')
+  await setTempList(listId, list)
+  if (!started && token === request) await playList(LIST_IDS.TEMP, Math.min(requested, list.length) - 1)
 }

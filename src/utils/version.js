@@ -1,8 +1,10 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { httpGet } from '@/utils/request'
 import { author, name } from '../../package.json'
 import { downloadFile, stopDownload, temporaryDirectoryPath } from '@/utils/fs'
 import { getSupportedAbis, installApk } from '@/utils/nativeModules/utils'
 import { APP_PROVIDER_NAME } from '@/config/constant'
+import { isSpatial } from '@/xr/platform'
 
 const abis = [
   'arm64-v8a',
@@ -113,7 +115,9 @@ export const downloadNewVersion = async(version, onDownload = noop) => {
   downloadJobId = jobId
   return promise.then(() => {
     apkSavePath = savePath
-    return updateApp()
+    // The XR package has its own identity and release channel. On XR the
+    // separate phone installer opens only after the explicit Install action.
+    if (!isSpatial) return updateApp()
   })
 }
 

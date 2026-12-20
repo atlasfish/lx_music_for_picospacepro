@@ -1,7 +1,9 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { forwardRef, useImperativeHandle, useRef, useState } from 'react'
 import Dialog, { type DialogType } from '@/components/common/Dialog'
 import { toast } from '@/utils/tools'
 import Title from './Title'
+import { isSpatial } from '@/xr/platform'
 import List from './List'
 import { useI18n } from '@/lang'
 import { addListMusics, moveListMusics } from '@/core/list'
@@ -35,6 +37,10 @@ export default forwardRef<MusicMultiAddModalType, MusicMultiAddModalProps>(({ on
   useImperativeHandle(ref, () => ({
     show(selectInfo) {
       setSelectInfo(selectInfo)
+      if (isSpatial) {
+        dialogRef.current?.setVisible(true)
+        return
+      }
 
       requestAnimationFrame(() => {
         dialogRef.current?.setVisible(true)
@@ -43,6 +49,10 @@ export default forwardRef<MusicMultiAddModalType, MusicMultiAddModalProps>(({ on
   }))
 
   const handleHide = () => {
+    if (isSpatial) {
+      setSelectInfo({ ...selectInfo, selectedList: [] })
+      return
+    }
     requestAnimationFrame(() => {
       setSelectInfo({ ...selectInfo, selectedList: [] })
     })
@@ -74,11 +84,12 @@ export default forwardRef<MusicMultiAddModalType, MusicMultiAddModalProps>(({ on
   }
 
   return (
-    <Dialog ref={dialogRef} onHide={handleHide}>
+    <Dialog ref={dialogRef} onHide={handleHide}
+      title={isSpatial ? t(selectInfo.isMove ? 'xr_move_items' : 'xr_add_items', { count: selectInfo.selectedList.length }) : undefined}>
       {
         selectInfo.selectedList.length
           ? (<>
-              <Title selectedList={selectInfo.selectedList} isMove={selectInfo.isMove} />
+              {isSpatial ? null : <Title selectedList={selectInfo.selectedList} isMove={selectInfo.isMove} />}
               <List listId={selectInfo.listId} onPress={handleSelect} />
             </>)
           : null

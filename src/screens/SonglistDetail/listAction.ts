@@ -1,3 +1,4 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { createList, setTempList } from '@/core/list'
 import { playList } from '@/core/player/player'
 import { getListDetail, getListDetailAll } from '@/core/songlist'
@@ -32,27 +33,29 @@ export const handlePlay = async(id: string, source: Source, list?: LX.Music.Musi
 }
 
 export const handleCollect = async(id: string, source: Source, name: string) => {
-  const listId = getListId(id, source)
+  const remoteId = String(id)
+  const listId = getListId(remoteId, source)
 
-  const targetList = listState.userList.find(l => l.sourceListId == listId)
+  const targetList = listState.userList.find(l => l.source === source && l.sourceListId != null &&
+    (String(l.sourceListId) === remoteId || l.sourceListId === listId))
   if (targetList) {
     const confirm = await confirmDialog({
-      message: global.i18n.t('duplicate_list_tip', { name: targetList.name }),
+      message: global.i18n.t('list_sync_confirm_tip', { name: targetList.name }),
       cancelButtonText: global.i18n.t('list_import_part_button_cancel'),
       confirmButtonText: global.i18n.t('confirm_button_text'),
     })
     if (!confirm) return
-    void syncSourceList(targetList)
+    await syncSourceList(targetList)
     return
   }
 
-  const list = await getListDetailAll(source, id)
+  const list = await getListDetailAll(source, remoteId)
   await createList({
     name,
     id: `${source}_${toMD5(listId)}`,
     list,
     source,
-    sourceListId: id,
+    sourceListId: remoteId,
   })
   toast(global.i18n.t('collect_success'))
 }

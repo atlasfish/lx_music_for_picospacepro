@@ -1,8 +1,10 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { View } from 'react-native'
 
 import { createStyle } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
 import Text from '@/components/common/Text'
+import { isSpatial } from '@/xr/platform'
 
 
 interface Props {
@@ -15,7 +17,8 @@ export default ({ title, children }: Props) => {
 
   return (
     <View style={styles.container}>
-      <Text style={{ ...styles.title, borderLeftColor: theme['c-primary'] }} size={16} >{title}</Text>
+      <Text style={isSpatial ? { fontWeight: '700', marginBottom: 12 } : { ...styles.title, borderLeftColor: theme['c-primary'] }}
+        size={isSpatial ? 20 : 16} >{title}</Text>
       <View>
         {children}
       </View>

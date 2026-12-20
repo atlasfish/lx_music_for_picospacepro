@@ -1,142 +1,107 @@
-import { useRef, useImperativeHandle, forwardRef, useState } from 'react'
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
+import { useRef, useImperativeHandle, useEffect, forwardRef, useState } from 'react'
 import ConfirmAlert, { type ConfirmAlertType } from '@/components/common/ConfirmAlert'
 import Text from '@/components/common/Text'
+import Input from '@/components/common/Input'
 import { View } from 'react-native'
-import Input, { type InputType } from '@/components/common/Input'
 import { createStyle, toast } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
 import { useI18n } from '@/lang'
 import { httpFetch } from '@/utils/request'
-import { handleImportScript } from './action'
-
-interface UrlInputType {
-  setText: (text: string) => void
-  getText: () => string
-  focus: () => void
-}
-const UrlInput = forwardRef<UrlInputType, {}>((props, ref) => {
-  const theme = useTheme()
-  const [text, setText] = useState('')
-  const [placeholder, setPlaceholder] = useState('')
-  const inputRef = useRef<InputType>(null)
-
-  useImperativeHandle(ref, () => ({
-    getText() {
-      return text.trim()
-    },
-    setText(text) {
-      setText(text)
-      setPlaceholder(global.i18n.t('user_api_btn_import_online_input_tip'))
-    },
-    focus() {
-      inputRef.current?.focus()
-    },
-  }))
-
-  return (
-    <Input
-      ref={inputRef}
-      placeholder={placeholder}
-      value={text}
-      onChangeText={setText}
-      style={{ ...styles.input, backgroundColor: theme['c-primary-input-background'] }}
-    />
-  )
-})
-
+import { importUserApi } from '@/core/userApi'
+import { isSpatial } from '@/xr/platform'
 
 export interface ScriptImportOnlineType {
   show: () => void
 }
 
-
 export default forwardRef<ScriptImportOnlineType, {}>((props, ref) => {
   const t = useI18n()
+  const theme = useTheme()
+  const title = t('user_api_btn_import_online')
   const alertRef = useRef<ConfirmAlertType>(null)
-  const urlInputRef = useRef<UrlInputType>(null)
-  const [visible, setVisible] = useState(false)
-  const [btn, setBtn] = useState({ disabled: false, text: t('user_api_btn_import_online_input_confirm') })
-
-  const handleShow = () => {
-    alertRef.current?.setVisible(true)
-    setBtn({ disabled: false, text: t('user_api_btn_import_online_input_confirm') })
-    requestAnimationFrame(() => {
-      urlInputRef.current?.setText('')
-      setTimeout(() => {
-        urlInputRef.current?.focus()
-      }, 300)
-    })
+  const [text, setText] = useState('')
+  const [busy, wait] = useState(false)
+  const [error, setError] = useState('')
+  const current = useRef<ReturnType<typeof httpFetch> | null>(null)
+  const cancel = () => {
+    current.current?.cancelHttp()
+    current.current = null
   }
+  useEffect(() => cancel, [])
   useImperativeHandle(ref, () => ({
     show() {
-      if (visible) handleShow()
-      else {
-        setVisible(true)
-        requestAnimationFrame(() => {
-          handleShow()
-        })
-      }
+      cancel()
+      setText('')
+      setError('')
+      wait(false)
+      alertRef.current?.setVisible(true)
     },
   }))
 
   const handleImport = async() => {
-    let url = urlInputRef.current?.getText() ?? ''
-    if (!/^https?:\/\//.test(url)) {
-      url = ''
-      urlInputRef.current?.setText('')
+    if (busy || current.current) return
+    const url = text.trim()
+    if (!/^https?:\/\/[^\s/?#]+(?:[/?#]\S*)?$/i.test(url)) {
+      setError(t('xr_source_url'))
+      return
     }
-    if (!url.length) return
-    setBtn({ disabled: true, text: t('user_api_btn_import_online_input_loading') })
-    let script: string
+    setError('')
+    wait(true)
+    let request: ReturnType<typeof httpFetch> | null = null
     try {
-      script = await httpFetch(url).promise.then(resp => resp.body) as string
-    } catch (err: any) {
-      toast(t('user_api_import_failed_tip', { message: err.message }), 'long')
-      return
+      request = httpFetch(url)
+      current.current = request
+      const { body } = await request.promise
+      if (current.current !== request) return
+      if (typeof body !== 'string' || !body.trim()) {
+        setError(t('user_api_add_failed_tip'))
+        return
+      }
+      if (body.length > 9_000_000) {
+        setError(t('xr_source_size'))
+        return
+      }
+      try {
+        await importUserApi(body)
+      } catch {
+        if (current.current === request) setError(t('user_api_add_failed_tip'))
+        return
+      }
+      if (current.current === request) {
+        toast(t('user_api_import_success_tip'))
+        current.current = null
+        wait(false)
+        alertRef.current?.setVisible(false)
+      }
+    } catch {
+      if (current.current === request) setError(t('xr_load_failure'))
     } finally {
-      setBtn({ disabled: false, text: t('user_api_btn_import_online_input_confirm') })
+      if (current.current === request) {
+        current.current = null
+        wait(false)
+      }
     }
-    if (script.length > 9_000_000) {
-      toast(t('user_api_import_failed_tip', { message: 'Too large script' }), 'long')
-      return
-    }
-    void handleImportScript(script)
-
-    alertRef.current?.setVisible(false)
   }
 
   return (
-    visible
-      ? <ConfirmAlert
-          ref={alertRef}
-          onConfirm={handleImport}
-          disabledConfirm={btn.disabled}
-          confirmText={btn.text}
-        >
-          <View style={styles.reurlContent}>
-            <Text style={{ marginBottom: 5 }}>{ t('user_api_btn_import_online')}</Text>
-            <UrlInput ref={urlInputRef} />
-          </View>
-        </ConfirmAlert>
-      : null
+    <ConfirmAlert ref={alertRef} onHide={cancel} title={isSpatial ? title : undefined}
+      onConfirm={() => { void handleImport() }} disabledConfirm={busy || !text.trim()}
+      confirmText={t(busy ? 'user_api_btn_import_online_input_loading' : 'user_api_btn_import_online_input_confirm')}>
+      <View style={styles.content}>
+        {!isSpatial ? <Text style={{ marginBottom: 5 }}>{title}</Text> : null}
+        <Input autoFocus editable={!busy} accessibilityLabel={title} inputMode="url" autoCorrect={false}
+          value={text} onChangeText={setText} placeholder={t('user_api_btn_import_online_input_tip')}
+          style={{ ...styles.input, backgroundColor: theme['c-primary-input-background'] }} />
+        {error ? <Text accessibilityLiveRegion="polite" style={{ marginTop: 12 }}>{error}</Text> : null}
+      </View>
+    </ConfirmAlert>
   )
 })
 
-
 const styles = createStyle({
-  reurlContent: {
-    flexGrow: 1,
-    flexShrink: 1,
-    flexDirection: 'column',
-  },
-  input: {
-    flexGrow: 1,
-    flexShrink: 1,
-    minWidth: 290,
-    borderRadius: 4,
-    // paddingTop: 2,
-    // paddingBottom: 2,
-  },
+  content: { flexGrow: 1, flexShrink: 1, flexDirection: 'column' },
+  input: { flexGrow: 1, flexShrink: 1, minWidth: 290, borderRadius: 4 },
 })
 
 

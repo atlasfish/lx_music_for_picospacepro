@@ -1,45 +1,35 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { getPlayInfo } from '@/utils/data'
 import { getListMusics } from '@/core/list'
 import { playList, play } from '@/core/player/player'
-
+import playerState from '@/store/player/state'
+import { resumePoint } from './resume'
 
 export default async(setting: LX.AppSetting) => {
-  const info = await getPlayInfo()
+  const info = await getPlayInfo().catch(() => null)
   global.lx.restorePlayInfo = null
-  if (!info?.listId || info.index < 0) return
+  if (!info?.listId || typeof info.listId !== 'string') return
 
-  const list = await getListMusics(info.listId)
-  if (!list[info.index]) return
-  global.lx.restorePlayInfo = info
+  const list = await getListMusics(info.listId).catch(() => [])
+  const saved = resumePoint(info, list, setting['player.isSavePlayTime'])
+  if (!saved) return
+  global.lx.restorePlayInfo = saved
+  try {
+    await playList(saved.listId, saved.index)
+  } catch {
+    // A revoked file or unavailable media service must not prevent startup.
+    console.warn('Previous track could not be restored')
+    return
+  } finally {
+    if (global.lx.restorePlayInfo === saved) global.lx.restorePlayInfo = null
+  }
 
-  await playList(info.listId, info.index)
-
-  if (setting['player.startupAutoPlay']) setTimeout(play)
-
-
-  // if (!info.list || !info.list[info.index]) {
-  //   const info2 = { ...info }
-  //   if (info2.list) {
-  //     info2.music = info2.list[info2.index]?.name
-  //     info2.list = info2.list.length
-  //   }
-  //   toast('恢复播放数据失败，请去错误日志查看', 'long')
-  //   log.warn('Restore Play Info failed: ', JSON.stringify(info2, null, 2))
-
-  //   return
-  // }
-
-  // let setting = store.getState().common.setting
-  // global.restorePlayInfo = {
-  //   info,
-  //   startupAutoPlay: setting.startupAutoPlay,
-  // }
-
-  // store.dispatch(playerAction.setList({
-  //   list: {
-  //     list: info.list,
-  //     id: info.listId,
-  //   },
-  //   index: info.index,
-  // }))
+  if (setting['player.startupAutoPlay']) {
+    // Allow the playback event subscribers to attach, but don't start another
+    // song if an incoming file or control already changed the active selection.
+    setTimeout(() => {
+      if (playerState.musicInfo.id === saved.musicId && playerState.playMusicInfo.listId === saved.listId &&
+        !playerState.isPlay && !global.lx.gettingUrlId) play()
+    })
+  }
 }

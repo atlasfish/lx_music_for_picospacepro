@@ -1,3 +1,4 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { compareVer } from '@/utils'
 
 export const migrateOldSetting = (setting: any): Partial<LX.AppSetting> => {
@@ -51,6 +52,7 @@ export const migrateOldSetting = (setting: any): Partial<LX.AppSetting> => {
 
 export const migrateSetting = (setting: any): Partial<LX.AppSetting> => {
   setting = { ...setting }
+  if (typeof setting['xr.showDesktopLyric'] !== 'boolean') delete setting['xr.showDesktopLyric']
 
   if (setting.version == '2.0') setting.version = '2.1'
   if (setting.version == '2.1') {

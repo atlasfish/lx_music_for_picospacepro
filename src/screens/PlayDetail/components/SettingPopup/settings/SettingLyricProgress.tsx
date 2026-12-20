@@ -1,5 +1,7 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { View } from 'react-native'
-// import Text from '@/components/common/Text'
+import { isSpatial } from '@/xr/platform'
+import CheckBoxItem from '@/screens/Home/Views/Setting/components/CheckBoxItem'
 import { useSettingValue } from '@/store/setting/hook'
 import { updateSetting } from '@/core/common'
 import { useI18n } from '@/lang'
@@ -14,6 +16,9 @@ export default () => {
     updateSetting({ 'playDetail.isShowLyricProgressSetting': showLyricProgressSetting })
   }
 
+  if (isSpatial) {
+    return <CheckBoxItem check={isShowLyricProgressSetting} label={t('play_detail_setting_show_lyric_progress_setting')} onChange={setShowLyricProgressSetting} />
+  }
   return (
     <View style={styles.container}>
       <View style={styles.content}>

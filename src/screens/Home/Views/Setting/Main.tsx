@@ -1,3 +1,4 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { forwardRef, useImperativeHandle, useMemo, useState } from 'react'
 
 import Basic from './settings/Basic'
@@ -46,24 +47,26 @@ const Main = forwardRef<MainType, {}>((props, ref) => {
     },
   }))
 
-  const component = useMemo(() => {
-    switch (id) {
-      case 'player': return <Player />
-      case 'lyric_desktop': return <LyricDesktop />
-      case 'search': return <Search />
-      case 'list': return <List />
-      case 'sync': return <Sync />
-      case 'backup': return <Backup />
-      case 'other': return <Other />
-      case 'version': return <Version />
-      case 'about': return <About />
-      case 'basic':
-      default: return <Basic />
-    }
-  }, [id])
+  const component = useMemo(() => <SettingsContent id={id} />, [id])
 
   return component
 })
+
+export function SettingsContent({ id }: { id: SettingScreenIds }) {
+  switch (id) {
+    case 'player': return <Player />
+    case 'lyric_desktop': return <LyricDesktop />
+    case 'search': return <Search />
+    case 'list': return <List />
+    case 'sync': return <Sync />
+    case 'backup': return <Backup />
+    case 'other': return <Other />
+    case 'version': return <Version />
+    case 'about': return <About />
+    case 'basic':
+    default: return <Basic />
+  }
+}
 
 
 export default Main

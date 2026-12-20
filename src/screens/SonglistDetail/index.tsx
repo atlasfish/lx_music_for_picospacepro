@@ -1,3 +1,4 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { useEffect, useRef } from 'react'
 
 import MusicList, { type MusicListType } from './MusicList'
@@ -8,6 +9,8 @@ import { COMPONENT_IDS } from '@/config/constant'
 import { type ListInfoItem } from '@/store/songlist/state'
 import PlayerBar from '@/components/player/PlayerBar'
 import { ListInfoContext } from './state'
+import { isSpatial } from '@/xr/platform'
+import SpatialDetail from './SpatialDetail'
 
 
 export default ({ componentId, info }: { componentId: string, info: ListInfoItem }) => {
@@ -29,6 +32,7 @@ export default ({ componentId, info }: { componentId: string, info: ListInfoItem
   }, [])
 
 
+  if (isSpatial) return <PageContent><SpatialDetail componentId={componentId} info={info} /></PageContent>
   return (
     <PageContent>
       <StatusBar />

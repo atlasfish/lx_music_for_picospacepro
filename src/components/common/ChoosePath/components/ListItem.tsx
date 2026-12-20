@@ -1,9 +1,11 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { memo } from 'react'
 import { View, TouchableOpacity } from 'react-native'
 import { Icon } from '@/components/common/Icon'
 import { useTheme } from '@/store/theme/hook'
 import Text from '@/components/common/Text'
 import { type RowInfo, createStyle } from '@/utils/tools'
+import { isSpatial } from '@/xr/platform'
 
 export interface PathItem {
   name: string
@@ -55,7 +57,7 @@ export default memo(({ item, onPress, rowInfo }: {
             </View>
             {
               item.isDir
-                ? <Icon name="chevron-right" color={theme['c-primary-light-100-alpha-600']} size={18} />
+                ? <Icon name="chevron-right" color={theme[isSpatial ? 'c-primary-font' : 'c-primary-light-100-alpha-600']} size={18} />
                 : <Text style={styles.size} size={12} color={theme['c-font-label']}>{item.sizeText}</Text>
             }
           </TouchableOpacity>
@@ -82,6 +84,7 @@ const styles = createStyle({
     paddingBottom: 10,
   },
   listItemTitleText: {
+    ...(isSpatial ? { fontSize: 16 } : {}),
     flexDirection: 'row',
     alignItems: 'flex-end',
     // backgroundColor: 'rgba(0,0,0,0.2)',

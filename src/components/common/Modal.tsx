@@ -1,7 +1,9 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 // import { createStyle } from '@/utils/tools'
 import { useImperativeHandle, forwardRef, useState, useMemo } from 'react'
 import { Modal, TouchableWithoutFeedback, View, type ModalProps as _ModalProps } from 'react-native'
 import { useStatusbarHeight } from '@/store/common/hook'
+import { Sheet, useSheetHost } from '@/xr/SheetHost'
 // import { useWindowSize } from '@/utils/hooks'
 
 // const styles = createStyle({
@@ -54,6 +56,7 @@ export default forwardRef<ModalType, ModalProps>(({
   ...props
 }: ModalProps, ref) => {
   const [visible, setVisible] = useState(false)
+  const host = useSheetHost()
   // const { window: windowSize } = useWindowSize()
   const statusBarHeight = useStatusbarHeight()
   const handleRequestClose = () => {
@@ -78,6 +81,17 @@ export default forwardRef<ModalType, ModalProps>(({
   }))
 
   const memoChildren = useMemo(() => children, [children])
+
+  if (host) {
+    if (!visible) return null
+    return (
+      <Sheet host={host} onClose={handleRequestClose}>
+        <TouchableWithoutFeedback onPress={handleBgClose}>
+          <View style={{ flex: 1, backgroundColor: 'rgba(7,10,14,0.46)' }}>{memoChildren}</View>
+        </TouchableWithoutFeedback>
+      </Sheet>
+    )
+  }
 
   return (
     <Modal

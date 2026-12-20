@@ -1,3 +1,4 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { useState, useRef, useCallback, useMemo, forwardRef, useImperativeHandle } from 'react'
 import { Animated, View, TouchableOpacity } from 'react-native'
 
@@ -6,8 +7,11 @@ import Button from '@/components/common/Button'
 import { useTheme } from '@/store/theme/hook'
 import { createStyle } from '@/utils/tools'
 import { BorderWidths } from '@/theme'
+import { isSpatial } from '@/xr/platform'
+import SelectionBar, { type SelectMode } from '@/xr/SelectionBar'
+import { useSheetBack } from '@/xr/SheetHost'
 
-export type SelectMode = 'single' | 'range'
+export type { SelectMode } from '@/xr/SelectionBar'
 
 export interface MultipleModeBarProps {
   onSwitchMode: (mode: SelectMode) => void
@@ -31,6 +35,7 @@ export default forwardRef<MultipleModeBarType, MultipleModeBarProps>(({ onSelect
   const [selectMode, setSelectMode] = useState<SelectMode>('single')
   const [isSelectAll, setIsSelectAll] = useState(false)
   const [visibleBar, setVisibleBar] = useState(true)
+  useSheetBack(visible && visibleBar, onExitSelectMode)
   const theme = useTheme()
 
   useImperativeHandle(ref, () => ({
@@ -54,6 +59,7 @@ export default forwardRef<MultipleModeBarType, MultipleModeBarProps>(({ onSelect
   const handleShow = useCallback(() => {
     // console.log('show List')
     setVisible(true)
+    if (isSpatial) return
     setAnimatPlayed(false)
     requestAnimationFrame(() => {
       animTranslateY.setValue(-20)
@@ -76,6 +82,7 @@ export default forwardRef<MultipleModeBarType, MultipleModeBarProps>(({ onSelect
   }, [animFade, animTranslateY])
 
   const handleHide = useCallback(() => {
+    if (isSpatial) { setVisible(false); return }
     setAnimatPlayed(false)
     Animated.parallel([
       Animated.timing(animFade, {
@@ -88,7 +95,7 @@ export default forwardRef<MultipleModeBarType, MultipleModeBarProps>(({ onSelect
         duration: 200,
         useNativeDriver: true,
       }),
-    ]).start(finished => {
+    ]).start(({ finished }) => {
       if (!finished) return
       setVisible(false)
       setAnimatPlayed(true)
@@ -98,9 +105,8 @@ export default forwardRef<MultipleModeBarType, MultipleModeBarProps>(({ onSelect
 
   const animaStyle = useMemo(() => ({
     ...styles.container,
-    // backgroundColor: theme['c-content-background'],
     borderBottomColor: theme['c-border-background'],
-    opacity: visibleBar ? animFade : 0, // Bind opacity to animated value
+    opacity: visibleBar ? animFade : 0,
     transform: [
       { translateY: animTranslateY },
     ],
@@ -133,7 +139,11 @@ export default forwardRef<MultipleModeBarType, MultipleModeBarProps>(({ onSelect
     )
   }, [animaStyle, selectMode, theme, handleSelectAll, isSelectAll, onExitSelectMode, onSwitchMode])
 
-  return !visible && animatePlayed ? null : component
+  if (isSpatial) {
+    return visible && visibleBar ? <SelectionBar placement="top" selectMode={selectMode} isSelectAll={isSelectAll}
+      onSwitchMode={onSwitchMode} onSelectAll={handleSelectAll} onExitSelectMode={onExitSelectMode} /> : null
+  }
+  return (!visible && animatePlayed) || !visibleBar ? null : component
 })
 
 const styles = createStyle({

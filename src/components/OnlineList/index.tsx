@@ -1,3 +1,4 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { useRef, forwardRef, useImperativeHandle } from 'react'
 import { View } from 'react-native'
 // import LoadingMask, { LoadingMaskType } from '@/components/common/LoadingMask'
@@ -8,29 +9,38 @@ import ListMusicAdd, { type MusicAddModalType as ListMusicAddType } from '@/comp
 import MultipleModeBar, { type MultipleModeBarType, type SelectMode } from './MultipleModeBar'
 import { clearMusicUrl, handleDislikeMusic, handlePlay, handlePlayLater, handleShare, handleShowMusicSourceDetail } from './listAction'
 import { createStyle } from '@/utils/tools'
+import { isSpatial } from '@/xr/platform'
+
+export type { OnlineSelection } from './List'
 
 export interface OnlineListProps {
   onRefresh: ListProps['onRefresh']
   onLoadMore: ListProps['onLoadMore']
   onPlayList?: ListProps['onPlayList']
+  onSelectionChange?: ListProps['onSelectionChange']
   progressViewOffset?: ListProps['progressViewOffset']
   ListHeaderComponent?: ListProps['ListHeaderComponent']
   checkHomePagerIdle?: boolean
   rowType?: RowInfoType
+  fitRows?: number
 }
 export interface OnlineListType {
   setList: (list: LX.Music.MusicInfoOnline[], isAppend?: boolean, showSource?: boolean) => void
   setStatus: (val: Status) => void
+  enterSelection: () => void
+  exitSelection: () => void
 }
 
 export default forwardRef<OnlineListType, OnlineListProps>(({
   onRefresh,
   onLoadMore,
   onPlayList,
+  onSelectionChange,
   progressViewOffset,
   ListHeaderComponent,
   checkHomePagerIdle = false,
   rowType,
+  fitRows,
 }, ref) => {
   const listRef = useRef<ListType>(null)
   const multipleModeBarRef = useRef<MultipleModeBarType>(null)
@@ -46,6 +56,12 @@ export default forwardRef<OnlineListType, OnlineListProps>(({
     },
     setStatus(val) {
       listRef.current?.setStatus(val)
+    },
+    enterSelection() {
+      hancelMultiSelect()
+    },
+    exitSelection() {
+      hancelExitSelect()
     },
   }))
 
@@ -78,22 +94,28 @@ export default forwardRef<OnlineListType, OnlineListProps>(({
     }
   }
 
+  const list = (
+    <List
+      ref={listRef}
+      onShowMenu={showMenu}
+      onMuiltSelectMode={hancelMultiSelect}
+      onSelectAll={isAll => multipleModeBarRef.current?.setIsSelectAll(isAll)}
+      onSelectionChange={onSelectionChange}
+      onRefresh={onRefresh}
+      onLoadMore={onLoadMore}
+      onPlayList={onPlayList}
+      progressViewOffset={progressViewOffset}
+      ListHeaderComponent={ListHeaderComponent}
+      checkHomePagerIdle={checkHomePagerIdle}
+      rowType={rowType}
+      fitRows={fitRows}
+    />
+  )
+
   return (
     <View style={styles.container}>
-      <View style={{ flex: 1 }}>
-        <List
-          ref={listRef}
-          onShowMenu={showMenu}
-          onMuiltSelectMode={hancelMultiSelect}
-          onSelectAll={isAll => multipleModeBarRef.current?.setIsSelectAll(isAll)}
-          onRefresh={onRefresh}
-          onLoadMore={onLoadMore}
-          onPlayList={onPlayList}
-          progressViewOffset={progressViewOffset}
-          ListHeaderComponent={ListHeaderComponent}
-          checkHomePagerIdle={checkHomePagerIdle}
-          rowType={rowType}
-        />
+      <View style={styles.list}>
+        {isSpatial ? <View style={styles.spatialViewport}>{list}</View> : list}
         <MultipleModeBar
           ref={multipleModeBarRef}
           onSwitchMode={hancelSwitchSelectMode}
@@ -127,8 +149,9 @@ const styles = createStyle({
   list: {
     flex: 1,
   },
-  exitMultipleModeBtn: {
-    height: 40,
+  spatialViewport: {
+    flex: 1,
+    overflow: 'hidden',
   },
 })
 

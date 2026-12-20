@@ -1,3 +1,4 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { View, TouchableOpacity } from 'react-native'
 import CheckBox from './Checkbox'
@@ -7,6 +8,8 @@ import { scaleSizeH, scaleSizeW } from '@/utils/pixelRatio'
 import { useTheme } from '@/store/theme/hook'
 import Text from '../Text'
 import { Icon } from '../Icon'
+import { Chip } from '@/xr/Panel'
+import { isSpatial } from '@/xr/platform'
 
 export interface CheckBoxProps {
   check: boolean
@@ -70,6 +73,11 @@ export default ({ check, label, children, onChange, helpTitle, helpDesc, disable
 
   const contentStyle = { ...styles.content, marginBottom: scaleSizeH(marginBottom) }
   const labelStyle = { ...styles.label, marginRight: scaleSizeW(marginRight) }
+
+  if (isSpatial && need && label && !helpComponent && !children) {
+    return <Chip label={label} selected={check} disabled={disabled} onPress={() => { if (!check) handleLabelPress() }}
+      style={{ marginRight: Math.max(10, scaleSizeW(marginRight)), marginBottom: Math.max(8, scaleSizeH(marginBottom)) }} />
+  }
 
   return (
     disabled

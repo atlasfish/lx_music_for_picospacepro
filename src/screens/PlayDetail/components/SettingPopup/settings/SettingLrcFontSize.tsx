@@ -1,3 +1,4 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { useState } from 'react'
 
 import { View } from 'react-native'
@@ -8,6 +9,8 @@ import Slider, { type SliderProps } from '@/components/common/Slider'
 import { updateSetting } from '@/core/common'
 import { useI18n } from '@/lang'
 import styles from './style'
+import SpatialSlider from './SpatialSlider'
+import { isSpatial } from '@/xr/platform'
 
 
 const LrcFontSize = ({ direction }: {
@@ -21,6 +24,7 @@ const LrcFontSize = ({ direction }: {
   const t = useI18n()
 
   const handleSlidingStart: SliderProps['onSlidingStart'] = value => {
+    setSliderSize(value)
     setSliding(true)
   }
   const handleValueChange: SliderProps['onValueChange'] = value => {
@@ -30,6 +34,13 @@ const LrcFontSize = ({ direction }: {
     setSliding(false)
     if (lrcFontSize == value) return
     updateSetting({ [settingKey]: value })
+  }
+
+  if (isSpatial) {
+    const current = isSliding ? sliderSize : lrcFontSize
+    return <SpatialSlider label={t('play_detail_setting_lrc_font_size')} value={lrcFontSize}
+      display={String(current)} min={100} max={300} step={2}
+      onStart={handleSlidingStart} onPreview={handleValueChange} onCommit={handleSlidingComplete} />
   }
 
   return (

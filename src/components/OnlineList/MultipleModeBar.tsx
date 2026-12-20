@@ -1,3 +1,4 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { useState, useRef, useCallback, useMemo, forwardRef, useImperativeHandle } from 'react'
 import { Animated, View, TouchableOpacity } from 'react-native'
 
@@ -6,9 +7,12 @@ import Button from '@/components/common/Button'
 import { useTheme } from '@/store/theme/hook'
 import { createStyle } from '@/utils/tools'
 import { BorderWidths } from '@/theme'
+import { isSpatial } from '@/xr/platform'
+import SelectionBar, { type SelectMode } from '@/xr/SelectionBar'
+import { useSheetBack } from '@/xr/SheetHost'
 import { scaleSizeH } from '@/utils/pixelRatio'
 
-export type SelectMode = 'single' | 'range'
+export type { SelectMode } from '@/xr/SelectionBar'
 
 export const MULTI_SELECT_BAR_HEIGHT = scaleSizeH(40)
 
@@ -27,6 +31,7 @@ export interface MultipleModeBarType {
 export default forwardRef<MultipleModeBarType, MultipleModeBarProps>(({ onSelectAll, onSwitchMode, onExitSelectMode }, ref) => {
   // const isGetDetailFailedRef = useRef(false)
   const [visible, setVisible] = useState(false)
+  useSheetBack(visible, onExitSelectMode)
   const [animatePlayed, setAnimatPlayed] = useState(true)
   const animFade = useRef(new Animated.Value(0)).current
   const animTranslateY = useRef(new Animated.Value(0)).current
@@ -52,6 +57,7 @@ export default forwardRef<MultipleModeBarType, MultipleModeBarProps>(({ onSelect
   const handleShow = useCallback(() => {
     // console.log('show List')
     setVisible(true)
+    if (isSpatial) return
     setAnimatPlayed(false)
     requestAnimationFrame(() => {
       animTranslateY.setValue(20)
@@ -74,6 +80,7 @@ export default forwardRef<MultipleModeBarType, MultipleModeBarProps>(({ onSelect
   }, [animFade, animTranslateY])
 
   const handleHide = useCallback(() => {
+    if (isSpatial) { setVisible(false); return }
     setAnimatPlayed(false)
     Animated.parallel([
       Animated.timing(animFade, {
@@ -132,6 +139,10 @@ export default forwardRef<MultipleModeBarType, MultipleModeBarProps>(({ onSelect
     )
   }, [animaStyle, selectMode, theme, handleSelectAll, isSelectAll, onExitSelectMode, onSwitchMode])
 
+  if (isSpatial) {
+    return visible ? <SelectionBar placement="bottom" selectMode={selectMode} isSelectAll={isSelectAll}
+      onSwitchMode={onSwitchMode} onSelectAll={handleSelectAll} onExitSelectMode={onExitSelectMode} /> : null
+  }
   return !visible && animatePlayed ? null : component
 })
 

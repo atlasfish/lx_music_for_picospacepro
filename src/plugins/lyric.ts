@@ -1,3 +1,4 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { useEffect, useState } from 'react'
 import Lyric, { type Lines } from 'lrc-file-parser'
 // import { getStore, subscribe } from '@/store'
@@ -24,7 +25,6 @@ const lrcTools = {
     this.lrc = new Lyric({
       onPlay: this.onPlay.bind(this),
       onSetLyric: this.onSetLyric.bind(this),
-      offset: 100, // offset time(ms), default is 150 ms
     })
   },
   onPlay(line: number, text: string) {
@@ -73,6 +73,13 @@ export const setLyric = (lyric: string, translation?: string, romalrc?: string) 
   lrcTools.translationText = translation
   lrcTools.romaText = romalrc
   lrcTools.setLyric()
+}
+export const setGlobalOffset = (ms: number, position?: number) => {
+  // The parser stops its timer on the last line. Re-anchor from LX there
+  // so delaying the lyrics can take us back to the previous line.
+  const atEnd = lrcTools.currentLineData.line === lrcTools.currentLines.length - 1
+  lrcTools.lrc!.setGlobalOffset(ms)
+  if (atEnd && lrcTools.isPlay && position != null) lrcTools.lrc!.play(position)
 }
 export const setPlaybackRate = (playbackRate: number) => {
   lrcTools.lrc!.setPlaybackRate(playbackRate)

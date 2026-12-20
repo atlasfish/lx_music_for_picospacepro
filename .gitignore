@@ -1,3 +1,4 @@
+# Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 # OSX
 #
 .DS_Store
@@ -66,3 +67,18 @@ buck-out/
 
 # testing
 /coverage
+
+# XR local QA outputs include emulator captures, generated test data and tools.
+/xr/build/
+/android/.kotlin/
+__pycache__/
+*.pyc
+*.jks
+*.p12
+*.pfx
+*.pem
+*.apk
+*.aab
+.env
+.env.*
+!.env.example

@@ -1,6 +1,8 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { useRef, useImperativeHandle, forwardRef, useState } from 'react'
 import ConfirmAlert, { type ConfirmAlertType } from '@/components/common/ConfirmAlert'
 import Text from '@/components/common/Text'
+import { isSpatial } from '@/xr/platform'
 import { View } from 'react-native'
 import { TEMP_FILE_PATH, createStyle, toast } from '@/utils/tools'
 import {
@@ -120,12 +122,13 @@ export default forwardRef<MetadataEditType, MetadataEditProps>((props, ref) => {
     visible
       ? <ConfirmAlert
           ref={alertRef}
+          title={isSpatial ? global.i18n.t('metadata_edit_modal_title') : undefined}
           onConfirm={handleUpdate}
           confirmText={processing ? global.i18n.t('metadata_edit_modal_processing') : global.i18n.t('metadata_edit_modal_confirm')}
           disabledConfirm={processing}
         >
           <View style={styles.renameContent} onStartShouldSetResponder={() => true}>
-            <Text style={styles.title}>{global.i18n.t('metadata_edit_modal_title')}</Text>
+            {isSpatial ? null : <Text style={styles.title}>{global.i18n.t('metadata_edit_modal_title')}</Text>}
             <MetadataForm ref={metadataFormRef} />
           </View>
         </ConfirmAlert>

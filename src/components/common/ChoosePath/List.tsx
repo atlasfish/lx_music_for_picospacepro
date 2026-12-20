@@ -1,3 +1,4 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { useEffect, useState, useRef, forwardRef, useImperativeHandle } from 'react'
 import { View } from 'react-native'
 import { externalStorageDirectoryPath, readDir } from '@/utils/fs'
@@ -10,6 +11,7 @@ import Main from './components/Main'
 import Footer from './components/Footer'
 import { sizeFormate } from '@/utils'
 import { useTheme } from '@/store/theme/hook'
+import { isSpatial } from '@/xr/platform'
 import { type PathItem } from './components/ListItem'
 // import { getSelectedManagedFolder } from '@/utils/data'
 // let prevPath = externalStorageDirectoryPath
@@ -132,7 +134,8 @@ export default forwardRef<ListType, ListProps>(({
       setPath(newPath)
       return list
     }).catch((err: any) => {
-      toast(`Read dir error: ${err.message as string}`, 'long')
+      if (isSpatial) toast(global.i18n.t('xr_folder_error'))
+      else toast(`Read dir error: ${err.message as string}`, 'long')
       // console.log('prevPath', prevPath)
       // if (isReadingDir.current) return
       // setPath(prevPath)
@@ -152,7 +155,7 @@ export default forwardRef<ListType, ListProps>(({
     }
   }
   const handleConfirm = () => {
-    if (!path) return
+    if (!path || isReading) return
     onConfirm(path)
   }
 
@@ -161,7 +164,7 @@ export default forwardRef<ListType, ListProps>(({
     if (parentPath) {
       void readDir(parentPath, readOptions.current.dirOnly, readOptions.current.filter)
     } else {
-      toast('Permission denied')
+      toast(isSpatial ? global.i18n.t('xr_folder_denied') : 'Permission denied')
     }
   }
 
@@ -174,14 +177,15 @@ export default forwardRef<ListType, ListProps>(({
 
   return (
     <Modal ref={modalRef} bgHide={false} statusBarPadding={false}>
-      <View style={{ ...styles.container, backgroundColor: theme['c-content-background'] }}>
+      <View style={[styles.container, { backgroundColor: theme['c-content-background'] },
+        isSpatial && { margin: 14, paddingHorizontal: 14, paddingVertical: 6, borderRadius: 24, overflow: 'hidden' }]}>
         <Header
           onRefreshDir={async(path) => readDir(path, readOptions.current.dirOnly, readOptions.current.filter, true)}
           onOpenDir={async(path) => readDir(path, readOptions.current.dirOnly, readOptions.current.filter, false, true)}
           title={readOptions.current.title}
           path={path} />
         <Main list={list} toParentDir={toParentDir} onSetPath={onSetPath} loading={isReading} />
-        <Footer onConfirm={handleConfirm} onHide={handleHide} dirOnly={readOptions.current.dirOnly} />
+        <Footer onConfirm={handleConfirm} onHide={handleHide} dirOnly={readOptions.current.dirOnly} disabled={isReading || !path} />
       </View>
     </Modal>
   )

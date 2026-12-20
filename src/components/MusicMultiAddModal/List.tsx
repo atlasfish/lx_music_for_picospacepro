@@ -1,3 +1,4 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { useMemo, useState } from 'react'
 import { ScrollView, TouchableOpacity, View } from 'react-native'
 
@@ -6,6 +7,7 @@ import { useMyList } from '@/store/list/hook'
 import ListItem, { styles as listStyles } from './ListItem'
 import CreateUserList from '../MusicAddModal/CreateUserList'
 import { useWindowSize } from '@/utils/hooks'
+import { isSpatial } from '@/xr/platform'
 import { useTheme } from '@/store/theme/hook'
 import { useI18n } from '@/lang'
 import { createStyle } from '@/utils/tools'
@@ -32,7 +34,7 @@ const EditListItem = ({ itemWidth }: {
   const t = useI18n()
 
   return (
-    <View style={{ ...listStyles.listItem, width: itemWidth }}>
+    <View style={{ ...listStyles.listItem, width: isSpatial ? '33.33%' : itemWidth }}>
       <TouchableOpacity
         style={{ ...listStyles.button, borderColor: theme['c-primary-light-200-alpha-700'], borderStyle: 'dashed' }}
         onPress={() => { setEdit(true) }}
@@ -62,7 +64,7 @@ export default ({ listId, onPress }: {
   }, [windowSize])
 
   return (
-    <ScrollView style={{ flexGrow: 0 }}>
+    <ScrollView style={{ flexGrow: 0, marginTop: isSpatial ? 18 : 0 }} keyboardShouldPersistTaps="handled">
       <View style={{ ...styles.list }} onStartShouldSetResponder={() => true}>
         { allList.map(info => <ListItem key={info.id} listInfo={info} onPress={onPress} width={itemWidth} />) }
         <EditListItem itemWidth={itemWidth} />

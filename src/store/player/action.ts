@@ -1,3 +1,4 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { arrPush, arrUnshift, formatPlayTime2 } from '@/utils'
 import state from './state'
 
@@ -60,7 +61,7 @@ export default {
     state.progress.nowPlayTimeStr = formatPlayTime2(currentTime)
     state.progress.maxPlayTime = totalTime
     state.progress.maxPlayTimeStr = formatPlayTime2(totalTime)
-    state.progress.progress = totalTime ? state.progress.nowPlayTime / currentTime : 0
+    state.progress.progress = totalTime > 0 ? Math.min(1, Math.max(0, currentTime / totalTime)) : 0
 
     global.state_event.playProgressChanged({ ...state.progress })
   },
@@ -98,6 +99,14 @@ export default {
     state.tempPlayList.splice(index, 1)
 
     global.state_event.playTempPlayListChanged({ ...state.tempPlayList })
+  },
+  moveTempPlayList(from: number, to: number) {
+    const list = state.tempPlayList
+    if (!Number.isInteger(from) || !Number.isInteger(to) || from === to ||
+        from < 0 || to < 0 || from >= list.length || to >= list.length) return
+    const [entry] = list.splice(from, 1)
+    list.splice(to, 0, entry)
+    global.state_event.playTempPlayListChanged({ ...list })
   },
   clearTempPlayeList() {
     state.tempPlayList = []

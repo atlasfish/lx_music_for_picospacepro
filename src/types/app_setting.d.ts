@@ -1,3 +1,4 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import type { I18n } from '@/lang/i18n'
 
 declare global {
@@ -207,9 +208,9 @@ declare global {
       // 'playDetail.isZoomActiveLrc': boolean
 
       /**
-       * 播放详情页-是否允许通过歌词调整播放进度
+       * 播放详情页-歌词偏移（毫秒，正值提前）
        */
-      // 'playDetail.isShowLyricProgressSetting': boolean
+      'playDetail.lyricOffset': number
 
       /**
        * 播放详情页-歌词对齐方式
@@ -230,6 +231,9 @@ declare global {
        * 播放详情页-是否允许通过歌词调整播放进度
        */
       'playDetail.isShowLyricProgressSetting': boolean
+
+      /** XR 极简操作条内的单行歌词，独立于 Android 悬浮窗。 */
+      'xr.showDesktopLyric': boolean
 
       /**
        * 是否启用桌面歌词

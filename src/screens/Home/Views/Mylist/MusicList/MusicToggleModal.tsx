@@ -1,3 +1,4 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { useRef, useImperativeHandle, forwardRef, useState, useCallback, memo, useEffect } from 'react'
 import Text from '@/components/common/Text'
 import { createStyle } from '@/utils/tools'
@@ -18,6 +19,8 @@ import playerState from '@/store/player/state'
 import { LIST_IDS } from '@/config/constant'
 import { addTempPlayList } from '@/core/player/tempPlayList'
 import { playNext } from '@/core/player/player'
+import { isSpatial } from '@/xr/platform'
+import SourceChoices from '@/xr/SourceChoices'
 
 type FlatListProps = _FlatListProps<LX.Music.MusicInfoOnline>
 const ITEM_HEIGHT = scaleSizeH(56)
@@ -293,6 +296,8 @@ interface ModalType {
 const initInfo = {}
 
 const Modal = forwardRef<ModalType, {}>((props, ref) => {
+  const t = useI18n()
+  const request = useRef(0)
   const infoRef = useRef<SelectInfo>(initInfo as SelectInfo)
   const [sourceInfo, setSourceInfo] = useState<{
     sourceInfo: LX.OnlineSource[]
@@ -306,48 +311,66 @@ const Modal = forwardRef<ModalType, {}>((props, ref) => {
   const [toggleSource, setToggleSource] = useState<LX.Music.MusicInfoOnline | null>(null)
 
   const handlePlay = useCallback((musicInfo: LX.Music.MusicInfoOnline) => {
-    setToggleSource(musicInfo)
+    if (!isSpatial) setToggleSource(musicInfo)
     const isPlaying = !!playerState.playMusicInfo.musicInfo
     addTempPlayList([{ listId: LIST_IDS.PLAY_LATER, musicInfo, isTop: true }])
     if (isPlaying) void playNext()
   }, [])
 
-  const loadData = useCallback((selectInfo: SelectInfo = infoRef.current) => {
+  const loadData = useCallback(() => {
+    const selectInfo = infoRef.current
+    const revision = ++request.current
     setSourceInfo({ sourceInfo: [], lists: {}, loading: true, error: false })
     searchMusic({
       name: selectInfo.musicInfo.name,
       singer: selectInfo.musicInfo.singer,
       source: '',
     }).then((result: Array<{ source: LX.OnlineSource, list: LX.Music.MusicInfoOnline[] }>) => {
-      if (isUnmountedRef.current) return
+      if (isUnmountedRef.current || revision !== request.current) return
       const tags: LX.OnlineSource[] = []
       const lists: Partial<Record<LX.OnlineSource, LX.Music.MusicInfoOnline[]>> = {}
       for (const s of result) {
         tags.push(s.source)
-        lists[s.source] = s.list.map(s => toNewMusicInfo(s) as LX.Music.MusicInfoOnline)
+        const matches = s.list.map(item => toNewMusicInfo(item) as LX.Music.MusicInfoOnline)
+        lists[s.source] = Array.from(new Map(matches.map(item => [item.id, item])).values())
       }
-      setSourceInfo({ sourceInfo: tags, lists, loading: false, error: false })
-      if (tags.length) setSource(tags[0])
+      setSourceInfo({ sourceInfo: tags, lists, loading: false, error: !tags.length })
+      setSource(active => active && tags.includes(active) ? active : tags.find(tag => lists[tag]?.length) ?? tags[0] ?? '')
     }).catch(() => {
-      if (isUnmountedRef.current) return
-      setSourceInfo({ ...sourceInfo, error: true })
+      if (isUnmountedRef.current || revision !== request.current) return
+      setSourceInfo({ sourceInfo: [], lists: {}, loading: false, error: true })
     })
-  }, [isUnmountedRef, sourceInfo])
+  }, [isUnmountedRef])
   useImperativeHandle(ref, () => ({
     show(info) {
       infoRef.current = info
       setSource('')
-      loadData(info)
-      requestAnimationFrame(() => {
+      setToggleSource(null)
+      loadData()
+      if (isSpatial) {
         dialogRef.current?.setVisible(true)
-      })
+      } else {
+        requestAnimationFrame(() => { dialogRef.current?.setVisible(true) })
+      }
     },
   }))
 
   const confirmToggleSource = useCallback(async(musicInfo: LX.Music.MusicInfoOnline) => {
+    const revision = request.current
     const isClose = await handleToggleSource(infoRef.current.listId, infoRef.current.musicInfo, musicInfo)
-    if (isClose) dialogRef.current?.setVisible(false)
+    if (isClose && revision === request.current) dialogRef.current?.setVisible(false)
   }, [])
+
+  if (isSpatial) {
+    return (
+      <Dialog ref={dialogRef} title={t('toggle_source')} height="90%" onHide={() => { request.current++ }}>
+        {infoRef.current.musicInfo ? <SourceChoices original={infoRef.current.musicInfo} sources={sourceInfo.sourceInfo}
+          lists={sourceInfo.lists} source={source} loading={sourceInfo.loading} error={sourceInfo.error}
+          onSource={setSource} onReload={loadData} onPlay={handlePlay} onConfirm={confirmToggleSource}
+          onOpen={item => { void handleShowMusicSourceDetail(item) }} /> : null}
+      </Dialog>
+    )
+  }
 
   return (
     <Dialog ref={dialogRef}>
@@ -384,7 +407,7 @@ export interface MusicToggleModalType {
 
 export default forwardRef<MusicToggleModalType, {}>((props, ref) => {
   const musicAddModalRef = useRef<ModalType>(null)
-  const [visible, setVisible] = useState(false)
+  const [visible, setVisible] = useState(isSpatial)
 
   useImperativeHandle(ref, () => ({
     show(musicInfo) {

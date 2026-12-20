@@ -1,16 +1,24 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 apply plugin: "com.android.application"
 apply plugin: "org.jetbrains.kotlin.android"
+apply plugin: "org.jetbrains.kotlin.plugin.compose"
 apply plugin: "com.facebook.react"
 
 import com.android.build.OutputFile
 import groovy.json.JsonSlurper
 import org.apache.tools.ant.taskdefs.condition.Os
 
+// Only the two isolated protocol test builds use a fixture entry point.
+def syncRole = providers.gradleProperty("lxSyncRole").getOrElse("")
+if (syncRole && !(syncRole in ["a","b"])) throw new GradleException("lxSyncRole must be a or b")
+
 /**
  * This is the configuration block to customize your React Native Android app.
  * By default you don't need to apply any configuration, just uncomment the lines you need.
  */
 react {
+    extraPackagerArgs = ["--max-workers", "2"]
+    if (syncRole) entryFile = file("../../xr/tests/sync-entry.js")
     /* Folders */
     //   The root of your project, i.e. where "package.json" lives. Default is '..'
     // root = file("../")
@@ -61,7 +69,7 @@ react {
  * use App Bundles (https://developer.android.com/guide/app-bundle/)
  * and want to have separate APKs to upload to the Play Store.
  */
-def enableSeparateBuildPerCPUArchitecture = true
+def enableSeparateBuildPerCPUArchitecture = false
 
 /**
  * Set this to true to Run Proguard on Release builds to minify the Java bytecode.
@@ -109,12 +117,25 @@ android {
     compileSdk rootProject.ext.compileSdkVersion
 
     namespace "cn.toside.music.mobile"
+    buildFeatures {
+        compose true
+        buildConfig true
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = "17" }
     defaultConfig {
-        applicationId "cn.toside.music.mobile"
+        applicationId "cn.toside.music.mobile.xr"
+        ndk { abiFilters (*reactNativeArchitectures()) }
+        buildConfigField "boolean", "XR_LAB", "false"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode verCode
-        versionName verName
+        // Give the XR update a new installer revision without changing LX's
+        // upstream version and data migrations.
+        versionCode (verCode + 24)
+        versionName "${verName}-xr.4"
     }
 
     splits {
@@ -132,7 +153,7 @@ android {
                 storePassword MYAPP_UPLOAD_STORE_PASSWORD
                 keyAlias MYAPP_UPLOAD_KEY_ALIAS
                 keyPassword MYAPP_UPLOAD_KEY_PASSWORD
-            } else {
+            } else if (rootProject.file("keystore.properties").exists()) {
                 def keystorePropertiesFile = rootProject.file("keystore.properties")
                 def keystoreProperties = new Properties()
                 keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
@@ -153,6 +174,31 @@ android {
     buildTypes {
         debug {
             signingConfig signingConfigs.debug
+        }
+        // Self-contained developer build. No Metro server or production keys.
+        preview {
+            initWith release
+            matchingFallbacks = ['release']
+            signingConfig signingConfigs.debug
+            minifyEnabled false
+        }
+        lab {
+            initWith preview
+            matchingFallbacks = ['release']
+            applicationIdSuffix syncRole ? ".probe${syncRole}" : ".lab"
+            buildConfigField "boolean", "XR_LAB", "true"
+            resValue "string", "lab_name", "洛雪 XR · 测试"
+        }
+        // Optional, empty sandbox with the unmodified preview consent flow.
+        // Never replace a user's installation to verify the first launch.
+        if (project.hasProperty("lxFirstRunScope")) {
+            def scope = project.property("lxFirstRunScope")
+            if (!(scope ==~ /[a-f0-9]{10}/)) throw new GradleException("Invalid first-run scope")
+            firstRun {
+                initWith preview
+                matchingFallbacks = ['release']
+                applicationIdSuffix ".firstuse.r${scope}"
+            }
         }
         release {
             // Caution! In production, you need to generate your own keystore file.
@@ -187,7 +233,33 @@ android {
     }
 }
 
+repositories {
+    exclusiveContent {
+        forRepository { maven { url = uri('https://artifact.bytedance.com/repository/Volcengine') } }
+        filter { includeGroupByRegex "com[.]pico[.]spatial.*" }
+    }
+}
+
+configurations.configureEach {
+    // PICO supplies its own 3D-aware Compose implementations.
+    exclude group: "androidx.compose.ui", module: "ui"
+    exclude group: "androidx.compose.ui", module: "ui-graphics"
+    exclude group: "androidx.compose.ui", module: "ui-text"
+    exclude group: "androidx.compose.foundation", module: "foundation"
+}
+
 dependencies {
+    implementation platform("com.pico.spatial:bom:6.3.4")
+    implementation "com.pico.spatial.core:core:6.3.4"
+    implementation "com.pico.spatial.ui:platform"
+    implementation "com.pico.spatial.ui:foundation"
+    implementation "com.pico.spatial.ui:design"
+    implementation "com.pico.spatial.sense:sense"
+    implementation "com.pico.spatial.tracking:tracking"
+    implementation "androidx.lifecycle:lifecycle-runtime-compose:2.8.7"
+    implementation "androidx.activity:activity-compose:1.10.1"
+    implementation "io.coil-kt:coil-compose:2.4.0"
+    testImplementation "junit:junit:4.13.2"
     // The version of react-native is set by the React Native Gradle Plugin
     implementation("com.facebook.react:react-android")
     implementation("com.facebook.react:flipper-integration")

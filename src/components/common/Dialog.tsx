@@ -1,7 +1,10 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { useImperativeHandle, forwardRef, useMemo, useRef } from 'react'
 import { View, TouchableHighlight } from 'react-native'
 
 import Modal, { type ModalType } from './Modal'
+import { isSpatial } from '@/xr/platform'
+import SheetFrame from '@/xr/SheetFrame'
 import { Icon } from '@/components/common/Icon'
 import { useKeyboard } from '@/utils/hooks'
 import { createStyle } from '@/utils/tools'
@@ -97,6 +100,15 @@ export default forwardRef<DialogType, DialogProps>(({
       : null
   }, [closeBtn, theme])
 
+  if (isSpatial) {
+    return (
+    <Modal onHide={onHide} keyHide={keyHide} bgHide={bgHide} ref={modalRef}>
+      <SheetFrame title={title} height={height} close={closeBtn ? () => modalRef.current?.setVisible(false) : undefined}>
+        {children}
+      </SheetFrame>
+    </Modal>
+    )
+  }
   return (
     <Modal onHide={onHide} keyHide={keyHide} bgHide={bgHide} bgColor="rgba(50,50,50,.3)" ref={modalRef}>
       <View style={{ ...styles.centeredView, paddingBottom: keyboardShown ? keyboardHeight : 0 }}>

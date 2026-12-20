@@ -1,3 +1,4 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { Linking } from 'react-native'
 import { errorDialog } from './utils'
 import { handleMusicAction } from './musicAction'
@@ -6,102 +7,70 @@ import { handleSonglistAction } from './songlistAction'
 import { extname, stat } from '@/utils/fs'
 import { handleFileMusicAction, handleFileJSAction, handleFileLXMCAction } from './fileAction'
 
-
 const handleLinkAction = async(link: string) => {
-  // console.log(link)
-  const [url, search] = link.split('?')
-  const [type, action, ...paths] = url.replace('lxmusic://', '').split('/')
-  const params: {
-    paths: string[]
-    data?: string
-    [key: string]: any
-  } = {
-    paths: [],
-  }
-  if (search) {
-    for (const param of search.split('&')) {
-      const [key, value] = param.split('=')
-      params[key] = value
-    }
-    if (params.data) params.data = JSON.parse(decodeURIComponent(params.data))
-  }
-  params.paths = paths.map(p => decodeURIComponent(p))
-  console.log(params)
+  // Decode each field once. Embedded playlist URLs may include encoded "?",
+  // "=" or "&" and must remain one path element.
+  const url = link.slice('lxmusic://'.length).split('#', 1)[0]
+  const separator = url.indexOf('?')
+  const [type, action, ...raw] = (separator < 0 ? url : url.slice(0, separator)).split('/')
+  const search = separator < 0 ? '' : url.slice(separator + 1)
+  const encoded = search.split('&').find(pair => pair.startsWith('data='))?.slice(5)
+  const paths = raw.map(value => decodeURIComponent(value))
+  if (paths.at(-1) === '') paths.pop()
+  const data: unknown = encoded ? JSON.parse(decodeURIComponent(encoded)) : undefined
   switch (type) {
     case 'music':
-      await handleMusicAction(action, params)
+      await handleMusicAction(action, { paths, data })
       break
     case 'songlist':
-      await handleSonglistAction(action, params)
+      await handleSonglistAction(action, { paths, data })
       break
     case 'player':
       await handlePlayerAction(action as PlayerAction)
       break
-    // default: throw new Error('Unknown type: ' + type)
   }
 }
 
 const handleFileAction = async(link: string) => {
   const file = await stat(link)
-  // console.log(file)
-  switch (extname(file.name)) {
-    case 'json':
-    case 'lxmc':
-      await handleFileLXMCAction(file)
-      break
-    case 'js':
-      await handleFileJSAction(file)
-      break
-    case 'ogg':
-    case 'flac':
-    case 'wav':
-    case 'mp3':
-      await handleFileMusicAction(file)
-      break
-    default:
-      if (!file.mimeType?.startsWith('audio/')) throw new Error('Unknown file type')
-      await handleFileMusicAction(file)
-      break
-  }
+  if (!file || file.isDirectory || !file.path) throw new Error('Cannot read file')
+  const name = file.name || (file.path.split('/').at(-1) ?? 'file')
+  const mime = file.mimeType?.split(';', 1)[0].toLowerCase()
+  const ext = extname(name).toLowerCase()
+  const input = { ...file, name }
+  if (ext === 'json' || ext === 'lxmc') {
+    await handleFileLXMCAction(input)
+  } else if (ext === 'js') {
+    await handleFileJSAction(input)
+  } else if (mime === 'application/json') {
+    await handleFileLXMCAction(input, true)
+  } else if (mime === 'text/javascript' || mime === 'application/javascript' || mime === 'application/x-javascript') {
+    await handleFileJSAction(input)
+  } else if (mime?.startsWith('audio/') || mime === 'application/ogg' || mime === 'application/x-ogg' ||
+    ['mp3', 'flac', 'ogg', 'wav', 'm4a', 'opus', 'aac'].includes(ext)) {
+    await handleFileMusicAction(input)
+  } else throw new Error('Unknown file type')
 }
-
-// const handleHttpAction = async(link: string) => {
-// }
-
 
 const runLinkAction = async(link: string) => {
-  if (link.startsWith('lxmusic://')) {
-    try {
-      await handleLinkAction(link)
-    } catch (err: any) {
-      errorDialog(err.message)
-      // focusWindow()
-    }
-  } else if (link.startsWith('file://') || link.startsWith('content://')) {
-    try {
-      await handleFileAction(link)
-    } catch (err: any) {
-      errorDialog(err.message)
-      // focusWindow()
-    }
+  try {
+    if (link.startsWith('lxmusic://')) await handleLinkAction(link)
+    else if (link.startsWith('file://') || link.startsWith('content://')) await handleFileAction(link)
+  } catch (err: unknown) {
+    errorDialog(err instanceof Error ? err.message : String(err))
   }
-  //  else if (/^https?:\/\//.test(link)) {
-  //   try {
-  //     await handleHttpAction(link)
-  //   } catch (err: any) {
-  //     errorDialog(err.message)
-  //     // focusWindow()
-  //   }
-  // }
 }
 
+let registered = false
 export const initDeeplink = async() => {
+  if (registered) return
+  registered = true
+  let receivedIntent = false
   Linking.addEventListener('url', ({ url }) => {
+    receivedIntent = true
     void runLinkAction(url)
-    console.log('deeplink', url)
   })
-  const initialUrl = await Linking.getInitialURL()
-  if (initialUrl == null) return
-  console.log('deeplink', initialUrl)
-  void runLinkAction(initialUrl)
+  const initialUrl = await Linking.getInitialURL().catch(() => null)
+  // A warm intent delivered while resolving the launch URL already supersedes it.
+  if (initialUrl && !receivedIntent) await runLinkAction(initialUrl)
 }

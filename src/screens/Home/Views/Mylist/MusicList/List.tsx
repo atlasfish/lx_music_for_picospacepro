@@ -1,4 +1,8 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { playList } from '@/core/player/player'
+import { isSpatial } from '@/xr/platform'
+import { Feedback } from '@/xr/Panel'
+import { useI18n } from '@/lang'
 import { useMemo, useRef, useState, useEffect, forwardRef, useImperativeHandle } from 'react'
 import { FlatList, type NativeScrollEvent, type NativeSyntheticEvent, type FlatListProps } from 'react-native'
 
@@ -56,7 +60,8 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, o
   const selectedListRef = useRef<LX.List.ListMusics>([])
   const currentListIdRef = useRef('')
   const waitJumpListPositionRef = useRef(false)
-  const rowInfo = useRef(getRowInfo())
+  const rowInfo = useRef(isSpatial ? { rowNum: undefined, rowWidth: '100%' as const } : getRowInfo())
+  const t = useI18n()
   const isShowAlbumName = useSettingValue('list.isShowAlbumName')
   const isShowInterval = useSettingValue('list.isShowInterval')
   // console.log('render music list')
@@ -79,14 +84,16 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, o
       } else {
         list = []
       }
-      selectedListRef.current = list
-      setSelectedList(list)
+      prevSelectIndexRef.current = -1
+      handleUpdateSelectedList(list)
     },
     getSelectedList() {
       return selectedListRef.current
     },
     scrollToInfo(info) {
-      void getListMusics(listState.activeListId).then((list) => {
+      const id = listState.activeListId
+      void getListMusics(id).then((list) => {
+        if (id !== listState.activeListId || id !== currentListIdRef.current) return
         const index = list.findIndex(m => m.id == info.id)
         if (index < 0) return
         flatListRef.current?.scrollToIndex({ index: Math.floor(index / (rowInfo.current.rowNum ?? 1)), viewPosition: 0.3, animated: true })
@@ -114,6 +121,7 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, o
           setSelectedList([])
           setList([...list])
           requestAnimationFrame(() => {
+            if (currentListIdRef.current !== id) return
             isUpdateingList = false
             listFirstScrollRef.current = true
             if (waitJumpListPositionRef.current) {
@@ -135,7 +143,9 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, o
       const id = listState.activeListId
       void getListMusics(id).then((list) => {
         if (currentListIdRef.current != id) return
+        prevSelectIndexRef.current = -1
         selectedListRef.current = []
+        onSelectAll(false)
         setSelectedList([])
         setList([...list])
       })
@@ -183,8 +193,7 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, o
   }
 
   const handleUpdateSelectedList = (newList: LX.List.ListMusics) => {
-    if (selectedListRef.current.length && newList.length == currentList.length) onSelectAll(true)
-    else if (selectedListRef.current.length == currentList.length) onSelectAll(false)
+    onSelectAll(newList.length > 0 && newList.length === currentList.length)
     selectedListRef.current = newList
     setSelectedList(newList)
   }
@@ -200,7 +209,7 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, o
         newList.splice(index, 1)
       }
     } else {
-      if (selectedListRef.current.length) {
+      if (selectedListRef.current.length && prevSelectIndexRef.current >= 0) {
         const prevIndex = prevSelectIndexRef.current
         const currentIndex = pressIndex
         if (prevIndex == currentIndex) {
@@ -221,10 +230,10 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, o
   }
 
   const handlePress = (item: LX.Music.MusicInfo, index: number) => {
-    // console.log(global.lx.homePagerIdle)
+    const id = listState.activeListId
     requestAnimationFrame(() => {
-      // console.log(global.lx.homePagerIdle)
-      if (!global.lx.homePagerIdle) return
+      if (id !== listState.activeListId || id !== currentListIdRef.current) return
+      if (!isSpatial && !global.lx.homePagerIdle) return
       if (isMultiSelectModeRef.current) {
         handleSelect(item, index)
       } else {
@@ -241,6 +250,7 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, o
   }
 
   const handleScroll = ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if (currentListIdRef.current !== listState.activeListId) return
     if (listFirstScrollRef.current) {
       listFirstScrollRef.current = false
       return
@@ -274,6 +284,8 @@ const List = forwardRef<ListType, ListProps>(({ onShowMenu, onMuiltSelectMode, o
       onScroll={handleScroll}
       style={styles.list}
       data={currentList}
+      ListEmptyComponent={isSpatial ? <Feedback text={t('xr_list_empty')} /> : undefined}
+      contentContainerStyle={isSpatial && !currentList.length ? { flexGrow: 1 } : undefined}
       maxToRenderPerBatch={4}
       numColumns={rowInfo.current.rowNum}
       horizontal={false}

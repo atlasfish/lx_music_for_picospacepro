@@ -1,117 +1,89 @@
-<p align="center"><a href="https://github.com/lyswhut/lx-music-mobile"><img width="200" src="https://github.com/lyswhut/lx-music-mobile/blob/master/doc/images/icon.png" alt="lx-music logo"></a></p>
-
-<h1 align="center">LX Music 移动版</h1>
+<h1 align="center">LX Music XR for PICO Space Pro</h1>
 
 <p align="center">
-  <a href="https://github.com/lyswhut/lx-music-mobile/releases"><img src="https://img.shields.io/github/release/lyswhut/lx-music-mobile" alt="Release version"></a>
-  <a href="https://github.com/lyswhut/lx-music-mobile/actions/workflows/release.yml"><img src="https://github.com/lyswhut/lx-music-mobile/workflows/Build/badge.svg" alt="Build status"></a>
-  <a href="https://github.com/lyswhut/lx-music-mobile/actions/workflows/beta-pack.yml"><img src="https://github.com/lyswhut/lx-music-mobile/workflows/Build%20Beta/badge.svg" alt="Build status"></a>
-  <a href="https://github.com/facebook/react-native"><img src="https://img.shields.io/github/package-json/dependency-version/lyswhut/lx-music-mobile/react-native/master" alt="React native version"></a>
-  <!-- <a href="https://github.com/lyswhut/lx-music-mobile/releases"><img src="https://img.shields.io/github/downloads/lyswhut/lx-music-mobile/latest/total" alt="Downloads"></a> -->
-  <a href="https://github.com/lyswhut/lx-music-mobile/tree/dev"><img src="https://img.shields.io/github/package-json/v/lyswhut/lx-music-mobile/dev" alt="Dev branch version"></a>
-  <!-- <a href="https://github.com/lyswhut/lx-music-mobile/blob/master/LICENSE"><img src="https://img.shields.io/github/license/lyswhut/lx-music-mobile" alt="License"></a> -->
+  在房间里挑一张唱片，坐上黄昏的电车听完它。
 </p>
 
-<p align="center">一个基于 React Native 开发的音乐软件</p>
+<p align="center">
+  <a href="#第一次使用">第一次使用</a> ·
+  <a href="#从源码构建">从源码构建</a> ·
+  <a href="xr/README.md">开发指南</a> ·
+  <a href="https://github.com/atlasfish/lx_music_for_picospacepro/issues">反馈问题</a> ·
+  <a href="#开源协议与致谢">协议与致谢</a>
+</p>
 
-## 说明
+**这是在 [洛雪音乐移动版（LX Music Mobile）](https://github.com/lyswhut/lx-music-mobile) 基础上 Fork 并修改的非官方 XR 版本。** 感谢落雪无痕（lyswhut）和所有上游贡献者。我们从 [v1.9.4](https://github.com/lyswhut/lx-music-mobile/tree/c7ea485b7c4009fb708c043b4003269ddbe1b54f) 出发，保留 LX 的播放器、歌单和同步功能，为 PICO OS 6 加入空间窗口、黑胶唱机和三种沉浸场景。
 
-所用技术栈：
+![弧形木质唱片柜里陈列着两排专辑，下方的黑胶唱机正在播放《海岸慢车》](doc/images/xr/cabinet.png)
 
-- React Native
-- Redux
+> **当前为开发预览版 1.9.4-xr.4 · Build 105**，面向 PICO Space Pro / PICO OS 6 / ARM64。安装后可在头显上独立运行。本文图片均为 PICO OS 6 模拟器截图，唱片柜使用独立演示曲库。普通版本随包提供三首试听曲。
 
-已支持的平台：
+## 第一次使用
 
-- Android 5 及以上
+1. 安装[从本仓库构建的预览 APK](#从源码构建)，打开「洛雪 XR」。阅读使用协议后，点「开始试听」就能离线播放《海岸慢车》。
+2. 点「歌单」找自己的列表，或从「队列」查看接下来会播放的歌。进入「唱机」可按封面挑选专辑。
+3. 想看窗外的风景就点「沉浸」。要和其他应用一起用，点播放条右侧的「极简」，再按需打开「歌词」。
 
-***注：目前没有计划支持 iOS 和 HarmonyOS NEXT**。*<br>
-*桌面版项目地址：<https://github.com/lyswhut/lx-music-desktop>*<br>
-*LX Music 项目发展调整与新项目计划：https://github.com/lyswhut/lx-music-desktop/issues/1912*
+| 初次打开 | 我的歌单 |
+| --- | --- |
+| ![试听区展示《海岸慢车》封面和三首离线试听曲](doc/images/xr/window.png) | ![左侧选择个人歌单，右侧查找和播放歌曲](doc/images/xr/playlists.png) |
 
-软件变化请查看[更新日志](https://github.com/lyswhut/lx-music-mobile/blob/master/CHANGELOG.md)。
+## 一面可以伸手挑选的唱片柜
 
-软件下载请查看 [GitHub Releases](https://github.com/lyswhut/lx-music-mobile/releases)。
+唱片少时用一层大封面。超过 7 张后，柜子沿弧面排成两层，**每柜最多 14 张**。左右箭头可以循环翻柜。相同艺人、相同专辑的曲目会收进一张封套，缺少专辑信息的歌曲单独摆放。没有封面时，唱片柜会根据曲目信息画一张专属封套。
 
-使用常见问题请参阅[移动版常见问题](https://lyswhut.github.io/lx-music-doc/mobile/faq)。
+| 拿近看，再决定听哪首 | 把唱机摆到顺手的位置 |
+| --- | --- |
+| ![拿近一张封套，在专辑的两首曲目之间选择](doc/images/xr/inspect.png) | ![摆放模式可以旋转唱机，微调朝向和仰角后锁定](doc/images/xr/position.png) |
+| 点封面拿近看。用左右键在专辑内选曲，点播放、加入队列，或把封套拖到转盘上松手。只浏览不会打断当前音乐。 | 唱机默认锁定。点「调整摆放」后可移动、旋转和微调仰角。点「锁定」保存，点「取消」回到上一次保存的位置。 |
 
-目前本项目的原始发布地址只有 [**GitHub**](https://github.com/lyswhut/lx-music-mobile/releases)，其他渠道均为第三方转载发布，与本项目无关！
+从「歌单」或「队列」进入唱机，会优先展示对应内容。也可以在柜顶切换到收藏或试听。浏览别的专辑时，转盘中心仍显示正在播放的唱片。
 
-为了提高使用门槛，本软件内的默认设置、UI 操作不以新手友好为目标，所以使用前建议先根据你的喜好浏览调整一遍软件设置，阅读一遍[音乐播放列表机制](https://lyswhut.github.io/lx-music-doc/mobile/faq/playlist)。
+## 从椭圆小窗进入音乐现场
 
-### 数据同步服务
+| 椭圆预览 | 黄昏电车 |
+| --- | --- |
+| ![透视房间中央的椭圆小窗里出现夕阳和车窗](doc/images/xr/portal.png) | ![夕阳照在海面上，车窗上方的点阵屏滚动显示歌词](doc/images/xr/train.png) |
+| 每次入场或换景都按需加载，先确定视高，再从小窗向外展开。 | 看树影掠过车窗，听重拍带动水面碎光。抬头就能在车内点阵屏看歌词。 |
+| **雨后晴空** | **超空间** |
+| ![飞鸟掠过镜面浅水，歌词和涟漪浮在倒影上方](doc/images/xr/lake.png) | ![彩色光轨与波环围绕歌词向远处延伸](doc/images/xr/hyperspace.png) |
+| 云影、飞鸟和水面倒影缓慢移动，低频在浅水上激起涟漪。 | 不同频段分别带动光轨、波形和星光，镜头保持稳定。 |
 
-从 v1.0.0 起，我们发布了一个独立的[数据同步服务](https://github.com/lyswhut/lx-music-sync-server#readme)。如果你有服务器，可以将其部署到服务器上作为私人多端同步服务使用，详情看该项目说明。
+「音乐律动」有关闭、柔和、标准、强烈四档。环境混音和唱机空间音频可以分别开关。坐下或站起后，打开「视高」重新校准，也可按 5 厘米步进微调。三个场景分别记住调整值。
 
-## 贡献代码
+## 日夜主题与极简模式
 
-本项目欢迎 PR，但为了 PR 能顺利合并，需要注意以下几点：
+| 日间 | 夜间 |
+| --- | --- |
+| ![日间主题使用浅色面板和深琥珀色播放键](doc/images/xr/day.png) | ![夜间主题下的同一首歌与同步歌词](doc/images/xr/night.png) |
 
-- 对于添加新功能的 PR，建议在提交 PR 前先创建 Issue 进行说明，以确认该功能是否确实需要；
-- 对于修复 bug 的 PR，请提供修复前后的说明及重现方式；
-- 对于其他类型的 PR，则适当附上说明。
+极简横条保留上一首、播放或暂停、下一首、进度、音量和桌面歌词开关。点最右侧的展开按钮，可以回到原来的页面。
 
-贡献代码步骤：
+![日间极简播放条上方显示单行歌词](doc/images/xr/compact.png)
 
-1. 参照[源码使用方法](https://lyswhut.github.io/lx-music-doc/mobile/use-source-code)设置开发环境；
-2. 克隆本仓库代码并切换至 `dev` 分支进行开发；
-3. 提交 PR 至 `dev` 分支。
+## 从源码构建
 
-<!--
-## 用户界面
+本仓库当前发布 XR 源码。预览构建使用公开的开发签名，仅供测试。**上游 Releases 提供的是手机版 APK**。XR 版不会自动下载安装手机版更新。
 
-<p><img width="100%" src="https://github.com/lyswhut/lx-music-mobile/blob/master/doc/images/app.png" alt="lx-music mobile UI"></p> -->
+准备 Git、Node.js 22、JDK 17、Android SDK Platform 36、Build Tools 35.0.0、NDK 24.0.8215888 和 CMake 3.22.1，设置 `JAVA_HOME` 和 `ANDROID_HOME`。Windows PowerShell 下执行以下命令。
 
-## 项目协议
+```powershell
+git clone https://github.com/atlasfish/lx_music_for_picospacepro.git
+cd lx_music_for_picospacepro
+npm ci
+cd android
+.\gradlew.bat :app:assemblePreview -PlxNdkVersion=24.0.8215888 --max-workers=2
+```
 
-本项目基于 [Apache License 2.0](https://github.com/lyswhut/lx-music-mobile/blob/master/LICENSE) 许可证发行，以下协议是对于 Apache License 2.0 的补充，如有冲突，以以下协议为准。
+macOS 和 Linux 将最后一行的 `.\gradlew.bat` 换成 `./gradlew`。APK 输出到 `android/app/build/outputs/apk/preview/`，包名为 `cn.toside.music.mobile.xr`。安装前请确认目标设备和签名。不同签名无法覆盖安装，卸载前请先备份歌单和设置。
 
----
+[开发环境与代码入口](xr/README.md) · [回归清单](xr/REGRESSION.md) · [提交 XR 问题](https://github.com/atlasfish/lx_music_for_picospacepro/issues/new/choose)
 
-*词语约定：本协议中的“本项目”指 LX Music（洛雪音乐）移动版项目；“使用者”指签署本协议的使用者；“官方音乐平台”指对本项目内置的包括酷我、酷狗、咪咕等音乐源的官方平台统称；“版权数据”指包括但不限于图像、音频、名字等在内的他人拥有所属版权的数据。*
+实体头显上的徒手抓取、空间声像、长时间帧率与温升仍需实测。反馈时请附设备型号、系统版本、构建号与复现步骤，截图和日志中请遮盖私人信息。
 
-### 一、数据来源
+## 开源协议与致谢
 
-1.1 本项目的各官方平台在线数据来源原理是从其公开服务器中拉取数据（与未登录状态在官方平台 APP 获取的数据相同），经过对数据简单地筛选与合并后进行展示，因此本项目不对数据的合法性、准确性负责。
-
-1.2 本项目本身没有获取某个音频数据的能力，本项目使用的在线音频数据来源来自软件设置内“自定义源”设置所选择的“源”返回的在线链接。例如播放某首歌，本项目所做的只是将希望播放的歌曲名、艺术家等信息传递给“源”，若“源”返回了一个链接，则本项目将认为这就是该歌曲的音频数据而进行使用，至于这是不是正确的音频数据本项目无法校验其准确性，所以使用本项目的过程中可能会出现希望播放的音频与实际播放的音频不对应或者无法播放的问题。
-
-1.3 本项目的非官方平台数据（例如“我的列表”内列表）来自使用者本地系统或者使用者连接的同步服务，本项目不对这些数据的合法性、准确性负责。
-
-### 二、版权数据
-
-2.1 使用本项目的过程中可能会产生版权数据。对于这些版权数据，本项目不拥有它们的所有权。为了避免侵权，使用者务必在 **24 小时内** 清除使用本项目的过程中所产生的版权数据。
-
-### 三、音乐平台别名
-
-3.1 本项目内的官方音乐平台别名为本项目内对官方音乐平台的一个称呼，不包含恶意。如果官方音乐平台觉得不妥，可联系本项目更改或移除。
-
-### 四、资源使用
-
-4.1 本项目内使用的部分包括但不限于字体、图片等资源来源于互联网。如果出现侵权可联系本项目移除。
-
-### 五、免责声明
-
-5.1 由于使用本项目产生的包括由于本协议或由于使用或无法使用本项目而引起的任何性质的任何直接、间接、特殊、偶然或结果性损害（包括但不限于因商誉损失、停工、计算机故障或故障引起的损害赔偿，或任何及所有其他商业损害或损失）由使用者负责。
-
-### 六、使用限制
-
-6.1 本项目完全免费，且开源发布于 GitHub 面向全世界人用作对技术的学习交流。本项目不对项目内的技术可能存在违反当地法律法规的行为作保证。
-
-6.2 **禁止在违反当地法律法规的情况下使用本项目。** 对于使用者在明知或不知当地法律法规不允许的情况下使用本项目所造成的任何违法违规行为由使用者承担，本项目不承担由此造成的任何直接、间接、特殊、偶然或结果性责任。
-
-### 七、版权保护
-
-7.1 音乐平台不易，请尊重版权，支持正版。
-
-### 八、非商业性质
-
-8.1 本项目仅用于对技术可行性的探索及研究，不接受任何商业（包括但不限于广告等）合作及捐赠。
-
-### 九、接受协议
-
-9.1 若你使用了本项目，即代表你接受本协议。
-
----
-
-若对此有疑问请 mail to: lyswhut+qq.com (请将 `+` 替换成 `@`)
+- **上游与修改**　感谢 [lyswhut/lx-music-mobile](https://github.com/lyswhut/lx-music-mobile) 的作者与贡献者。此 Fork 由 [atlasfish](https://github.com/atlasfish) 维护，与洛雪音乐和 PICO 官方均无隶属关系。改动范围见 [NOTICE](NOTICE)。
+- **代码与使用条款**　沿用 [Apache License 2.0](LICENSE)，XR 新增代码使用同一许可。请同时阅读并遵守[上游补充协议原文](doc/UPSTREAM-TERMS.md)，其中说明了数据来源、版权、使用限制与非商业性质。
+- **模型与素材**　唱臂和会车列车分别改编自 GRIP420、own.guest 的 CC BY 4.0 作品。天空与部分纹理来自 Poly Haven。完整来源、改动及试听曲与封面的使用说明见[素材署名](xr/ASSETS.md)和[随包声明](android/app/src/main/assets/licenses/NOTICE.md)。
+- **音乐与服务**　请使用有权播放的音乐和音源，尊重版权、支持正版。项目不附带第三方在线音源脚本。同步可使用 [LX Music Sync Server](https://github.com/lyswhut/lx-music-sync-server)。

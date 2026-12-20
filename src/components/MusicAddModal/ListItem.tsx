@@ -1,9 +1,12 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { View } from 'react-native'
 import Button from '@/components/common/Button'
 import Text from '@/components/common/Text'
 import { BorderWidths } from '@/theme'
 import { createStyle, toast } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
+import { isSpatial } from '@/xr/platform'
+import { Icon } from '@/components/common/Icon'
 import { useMusicExistsList } from '@/store/list/hook'
 
 export default ({ listInfo, onPress, musicInfo, width }: {
@@ -24,12 +27,18 @@ export default ({ listInfo, onPress, musicInfo, width }: {
   }
 
   return (
-    <View style={{ ...styles.listItem, width }}>
+    <View style={{ ...styles.listItem, width: isSpatial ? '33.33%' : width }}>
       <Button
-        style={{ ...styles.button, backgroundColor: theme['c-button-background'], borderColor: theme['c-primary-light-400-alpha-300'], opacity: isExists ? 0.4 : 1 }}
+        style={[styles.button, {
+          backgroundColor: theme[isExists && isSpatial ? 'c-button-background-selected' : 'c-button-background'],
+          borderColor: theme[isSpatial ? 'c-border-background' : 'c-primary-light-400-alpha-300'],
+          opacity: isExists && !isSpatial ? 0.4 : 1,
+        }, isSpatial && { flexDirection: 'row', gap: 10 }]}
+        accessibilityState={{ selected: isExists }}
         onPress={handlePress}
       >
-        <Text numberOfLines={1} size={14} color={theme['c-button-font']}>{listInfo.name}</Text>
+        {isSpatial && isExists ? <Icon name="checkbox-marked" color={theme['c-primary-font']} rawSize={21} /> : null}
+        <Text numberOfLines={1} style={{ flexShrink: 1 }} size={isSpatial ? 16 : 14} color={theme['c-button-font']}>{listInfo.name}</Text>
       </Button>
     </View>
   )
@@ -42,12 +51,12 @@ export const styles = createStyle({
     // backgroundColor: 'rgba(0,0,0,0.2)',
   },
   button: {
-    height: 36,
+    height: isSpatial ? 48 : 36,
     paddingLeft: 10,
     paddingRight: 10,
     marginRight: 10,
     marginBottom: 10,
-    borderRadius: 4,
+    borderRadius: isSpatial ? 19 : 4,
     width: '100%',
     alignItems: 'center',
     justifyContent: 'center',

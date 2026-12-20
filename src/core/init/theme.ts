@@ -1,7 +1,8 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 
-import { getAppearance, getIsSupportedAutoTheme, onAppearanceChange } from '@/utils/tools'
-import { setShouldUseDarkColors, applyTheme } from '@/core/theme'
-import { getTheme } from '@/theme/themes/index'
+import { Appearance } from 'react-native'
+import { getIsSupportedAutoTheme, onAppearanceChange } from '@/utils/tools'
+import { setShouldUseDarkColors, refreshTheme } from '@/core/theme'
 import settingState from '@/store/setting/state'
 import StatusBar from '@/components/common/StatusBar'
 // import { Dimensions, PixelRatio } from 'react-native'
@@ -9,15 +10,17 @@ import StatusBar from '@/components/common/StatusBar'
 
 export default async(setting: LX.AppSetting) => {
   if (getIsSupportedAutoTheme()) {
-    setShouldUseDarkColors(getAppearance() == 'dark')
+    const initial = Appearance.getColorScheme()
+    if (initial === 'light' || initial === 'dark') setShouldUseDarkColors(initial === 'dark')
 
     onAppearanceChange(color => {
-      setShouldUseDarkColors((color ?? 'light') == 'dark')
-      if (settingState.setting['common.isAutoTheme']) void getTheme().then(applyTheme)
+      if (color !== 'light' && color !== 'dark') return
+      setShouldUseDarkColors(color === 'dark')
+      if (settingState.setting['common.isAutoTheme']) void refreshTheme()
     })
   }
 
-  applyTheme(await getTheme())
+  await refreshTheme(true)
 
   global.state_event.on('themeUpdated', (theme) => {
     StatusBar.setBarStyle(theme.isDark ? 'light-content' : 'dark-content')

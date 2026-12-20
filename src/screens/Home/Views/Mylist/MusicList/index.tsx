@@ -1,4 +1,6 @@
-import { useCallback, useRef } from 'react'
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { isSpatial } from '@/xr/platform'
 
 import listState from '@/store/list/state'
 import ListMenu, { type ListMenuType, type Position, type SelectInfo } from './ListMenu'
@@ -34,12 +36,13 @@ export default () => {
   const isShowMultipleModeBar = useRef(false)
   const isShowSearchBarModeBar = useRef(false)
   const selectedInfoRef = useRef<SelectInfo>()
+  const [searchActive, setSearchActive] = useState(false)
   // console.log('render index list')
 
   const hancelMultiSelect = useCallback(() => {
     if (isShowSearchBarModeBar.current) {
       multipleModeBarRef.current?.setVisibleBar(false)
-    } else activeListRef.current?.setVisibleBar(false)
+    } else activeListRef.current?.setVisibleBar(false, false)
     isShowMultipleModeBar.current = true
     multipleModeBarRef.current?.show()
     listRef.current?.setIsMultiSelectMode(true)
@@ -74,6 +77,7 @@ export default () => {
     isShowSearchBarModeBar.current = true
     if (isShowMultipleModeBar.current) {
       multipleModeBarRef.current?.setVisibleBar(false)
+      if (isSpatial) activeListRef.current?.setVisibleBar(false)
     } else activeListRef.current?.setVisibleBar(false)
     listSearchBarRef.current?.show()
   }, [])
@@ -84,12 +88,22 @@ export default () => {
     // console.log('handleExitSearch', isShowMultipleModeBar.current)
     if (isShowMultipleModeBar.current) {
       multipleModeBarRef.current?.setVisibleBar(true)
+      if (isSpatial) activeListRef.current?.setVisibleBar(false, false)
     } else activeListRef.current?.setVisibleBar(true)
   }, [])
   const handleScrollToInfo = useCallback((info: LX.Music.MusicInfo) => {
     listRef.current?.scrollToInfo(info)
     handleExitSearch()
   }, [handleExitSearch])
+  useEffect(() => {
+    if (!isSpatial) return
+    const reset = () => {
+      if (isShowSearchBarModeBar.current) handleExitSearch()
+      if (isShowMultipleModeBar.current) hancelExitSelect()
+    }
+    global.state_event.on('mylistToggled', reset)
+    return () => { global.state_event.off('mylistToggled', reset) }
+  }, [handleExitSearch, hancelExitSelect])
   const onLayout = useCallback((e: LayoutChangeEvent) => {
     layoutHeightRef.current = e.nativeEvent.layout.height
   }, [])
@@ -119,10 +133,19 @@ export default () => {
   }, [])
 
 
+  const list = (
+    <List
+      ref={listRef}
+      onShowMenu={showMenu}
+      onMuiltSelectMode={hancelMultiSelect}
+      onSelectAll={isAll => multipleModeBarRef.current?.setIsSelectAll(isAll)}
+    />
+  )
+
   return (
     <View style={styles.container}>
       <View style={{ zIndex: 2 }}>
-        <ActiveList ref={activeListRef} onShowSearchBar={handleShowSearch} onScrollToTop={hancelScrollToTop} />
+        <ActiveList ref={activeListRef} onShowSearchBar={handleShowSearch} onScrollToTop={hancelScrollToTop} onSelect={hancelMultiSelect} />
         <MultipleModeBar
           ref={multipleModeBarRef}
           onSwitchMode={hancelSwitchSelectMode}
@@ -136,15 +159,17 @@ export default () => {
         />
       </View>
       <View style={{ flex: 1 }} onLayout={onLayout}>
-        <List
-          ref={listRef}
-          onShowMenu={showMenu}
-          onMuiltSelectMode={hancelMultiSelect}
-          onSelectAll={isAll => multipleModeBarRef.current?.setIsSelectAll(isAll)}
-        />
+        {isSpatial ? (
+          <View style={[styles.list, searchActive && styles.hiddenList]}
+            pointerEvents={searchActive ? 'none' : 'auto'}
+            importantForAccessibility={searchActive ? 'no-hide-descendants' : 'auto'}>
+            {list}
+          </View>
+        ) : list}
         <ListMusicSearch
           ref={listMusicSearchRef}
           onScrollToInfo={handleScrollToInfo}
+          onSearchActiveChange={setSearchActive}
         />
       </View>
       <ListMusicAdd ref={listMusicAddRef} onAdded={hancelExitSelect} />
@@ -177,6 +202,13 @@ export default () => {
 
 
 const styles = createStyle({
+  list: {
+    flex: 1,
+    overflow: 'hidden',
+  },
+  hiddenList: {
+    opacity: 0,
+  },
   container: {
     flex: 1,
     flexDirection: 'column',

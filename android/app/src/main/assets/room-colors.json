@@ -1,0 +1,34 @@
+{
+  "day": {
+    "surface": "#F6F3ED",
+    "input": "#EAE5DC",
+    "text": "#24272D",
+    "subtle": "#565D66",
+    "muted": "#575E65",
+    "accent": "#934516",
+    "onAccent": "#FFFCF7",
+    "card": "#EBE6DE",
+    "active": "#FFE1C3",
+    "hover": "#F2DCC8",
+    "border": "#D2CABF",
+    "paneArgb": ["#FAFFF1E1", "#FAF6F3ED", "#FBEFF1F2"],
+    "transportArgb": ["#FCFFF6EA", "#FAF3F3F1"],
+    "frostArgb": "#10382514"
+  },
+  "night": {
+    "surface": "#1B1E24",
+    "input": "#2B2F36",
+    "text": "#F9F6F1",
+    "subtle": "#BAC0C7",
+    "muted": "#AEB5C0",
+    "accent": "#FFC18F",
+    "onAccent": "#171B21",
+    "card": "#31343B",
+    "active": "#564136",
+    "hover": "#453B38",
+    "border": "#484B51",
+    "paneArgb": ["#F8393030", "#F51D2026", "#F4172028"],
+    "transportArgb": ["#FA2E2D31", "#F71A2028"],
+    "frostArgb": "#12FFFFFF"
+  }
+}

@@ -1,3 +1,4 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { useMemo, useRef, useState, forwardRef, useImperativeHandle } from 'react'
 import { FlatList, type FlatListProps, RefreshControl, View } from 'react-native'
 
@@ -8,6 +9,8 @@ import { useTheme } from '@/store/theme/hook'
 import { type Comment } from '../utils'
 import { useI18n } from '@/lang'
 import Text from '@/components/common/Text'
+import { isSpatial } from '@/xr/platform'
+import { Feedback } from '@/xr/Panel'
 
 type FlatListType = FlatListProps<Comment>
 
@@ -51,7 +54,7 @@ const List = forwardRef<ListType, ListProps>(({
     onLoadMore()
   }
 
-  const renderItem: FlatListType['renderItem'] = ({ item }) => <CommentFloor comment={item} />
+  const renderItem: FlatListType['renderItem'] = ({ item }) => <CommentFloor comment={item} spatial={isSpatial} />
 
   const getkey: FlatListType['keyExtractor'] = item => item.id
 
@@ -115,6 +118,10 @@ const Footer = ({ label, onLoadMore }: {
     if (label != 'list_error') return
     onLoadMore()
   }
+  if (isSpatial && label === 'list_error') {
+    return <Feedback text={t(label)} retry={handlePress} />
+  }
+
   return (
     label
       ? (

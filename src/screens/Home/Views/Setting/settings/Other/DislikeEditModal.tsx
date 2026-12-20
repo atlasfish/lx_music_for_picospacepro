@@ -1,12 +1,14 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { useRef, useImperativeHandle, forwardRef, useState, useCallback } from 'react'
 import Text from '@/components/common/Text'
-import { type LayoutChangeEvent, View } from 'react-native'
+import { type LayoutChangeEvent, ScrollView, View } from 'react-native'
 import Input, { type InputType } from '@/components/common/Input'
 import { createStyle } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
 import { useI18n } from '@/lang'
 import Dialog, { type DialogType } from '@/components/common/Dialog'
 import Button from '@/components/common/Button'
+import { isSpatial } from '@/xr/platform'
 
 interface RuleInputType {
   setText: (text: string) => void
@@ -45,6 +47,7 @@ const RuleInput = forwardRef<RuleInputType, {}>((props, ref) => {
         multiline
         textAlignVertical="top"
         placeholder={t('setting_dislike_list_input_tip')}
+        accessibilityLabel={isSpatial ? t('setting__other_dislike_list') : undefined}
         size={13}
         style={{ ...styles.input, height, backgroundColor: theme['c-primary-input-background'] }}
       />
@@ -99,14 +102,18 @@ export default forwardRef<DislikeEditModalType, DislikeEditModalProps>(({ onSave
     handleCancel()
     onSave(rules)
   }
+  const tips = <Text style={styles.inputTipText} size={isSpatial ? 15 : 13} color={theme[isSpatial ? 'c-font-label' : 'c-600']}>{t('setting_dislike_list_tips')}</Text>
 
   return (
     visible
       ? (
-          <Dialog height='80%' ref={dialogRef} bgHide={false}>
+          <Dialog height={isSpatial ? '94%' : '80%'} ref={dialogRef} bgHide={false} title={isSpatial ? t('setting__other_dislike_list') : undefined}>
             <View style={styles.content}>
               <RuleInput ref={inputRef} />
-              <Text style={styles.inputTipText} size={13} color={theme['c-600']}>{t('setting_dislike_list_tips')}</Text>
+              {isSpatial
+                ? <ScrollView style={{ flexGrow: 0, maxHeight: '60%' }} nestedScrollEnabled
+                    persistentScrollbar keyboardShouldPersistTaps="handled">{tips}</ScrollView>
+                : tips}
             </View>
             <View style={styles.btns}>
               <Button style={{ ...styles.btn, backgroundColor: theme['c-button-background'] }} onPress={handleCancel}>
@@ -126,9 +133,10 @@ const styles = createStyle({
   content: {
     flexGrow: 1,
     flexShrink: 1,
+    ...(isSpatial ? { flexBasis: 0 } : {}),
     paddingHorizontal: 15,
-    paddingTop: 15,
-    paddingBottom: 10,
+    paddingTop: isSpatial ? 9 : 15,
+    paddingBottom: isSpatial ? 8 : 10,
     flexDirection: 'column',
   },
   col: {
@@ -142,6 +150,7 @@ const styles = createStyle({
   inputContent: {
     flexGrow: 1,
     flexShrink: 1,
+    ...(isSpatial ? { flexBasis: 0 } : {}),
     // backgroundColor: 'rgba(0, 0, 0, 0.2)',
   },
   input: {
@@ -153,7 +162,7 @@ const styles = createStyle({
     paddingBottom: 5,
   },
   inputTipText: {
-    marginTop: 8,
+    marginTop: isSpatial ? 6 : 8,
     // lineHeight: 18,
     // backgroundColor: 'rgba(0, 0, 0, 0.2)',
   },
@@ -161,7 +170,7 @@ const styles = createStyle({
   btns: {
     flexDirection: 'row',
     justifyContent: 'center',
-    paddingBottom: 15,
+    paddingBottom: isSpatial ? 12 : 15,
     paddingLeft: 15,
     // paddingRight: 15,
   },
@@ -169,7 +178,8 @@ const styles = createStyle({
     flex: 1,
     padding: 10,
     alignItems: 'center',
-    borderRadius: 4,
+    borderRadius: isSpatial ? 26 : 4,
+    ...(isSpatial ? { minHeight: 44, justifyContent: 'center' as const } : {}),
     marginRight: 15,
   },
 })

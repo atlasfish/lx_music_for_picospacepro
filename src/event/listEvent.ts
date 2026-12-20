@@ -1,3 +1,4 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import Event from './Event'
 
 import { saveUserList, removeListMusics, saveListMusics } from '@/utils/data'
@@ -154,8 +155,21 @@ export class ListEvent extends Event {
    * @param isRemote 是否属于远程操作
    */
   async list_music_overwrite(listId: string, musicInfos: LX.Music.MusicInfo[], isRemote: boolean = false) {
+    const previous = allMusicList.get(listId)
+    const snapshot = musicInfos.slice()
     const changedIds = await listMusicOverwrite(listId, musicInfos)
-    await checkUpdateList(changedIds)
+    try {
+      await saveListMusics([{ id: listId, musics: musicInfos }])
+    } catch (error) {
+      // 后续操作可能替换列表，也可能直接增删或调整数组中的歌曲。
+      if (allMusicList.get(listId) === musicInfos && musicInfos.length === snapshot.length &&
+        snapshot.every((music, index) => music === musicInfos[index])) {
+        if (previous) allMusicList.set(listId, previous)
+        else allMusicList.delete(listId)
+      }
+      throw error
+    }
+    global.app_event.myListMusicUpdate(changedIds)
     this.emit('list_music_overwrite', listId, musicInfos, isRemote)
   }
 

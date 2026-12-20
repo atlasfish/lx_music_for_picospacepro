@@ -1,3 +1,4 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { memo, useRef, useState, useEffect } from 'react'
 import { View } from 'react-native'
 import { getLogs, clearLogs } from '@/utils/log'
@@ -10,6 +11,7 @@ import ConfirmAlert, { type ConfirmAlertType } from '@/components/common/Confirm
 import CheckBoxItem from '../../components/CheckBoxItem'
 import { useI18n } from '@/lang'
 import Text from '@/components/common/Text'
+import { isSpatial } from '@/xr/platform'
 
 export default memo(() => {
   const t = useI18n()
@@ -72,6 +74,7 @@ export default memo(() => {
       </SubTitle>
       <ConfirmAlert
         ref={alertRef}
+        title={isSpatial ? t('setting_other_log') : undefined}
         cancelText={t('setting_other_log_btn_hide')}
         confirmText={t('setting_other_log_btn_clean')}
         onConfirm={handleCleanLog}
@@ -81,8 +84,8 @@ export default memo(() => {
         <View onStartShouldSetResponder={() => true}>
           {
             logText
-              ? <Text selectable size={13}>{ logText }</Text>
-              : <Text size={13}>{t('setting_other_log_tip_null')}</Text>
+              ? <Text selectable size={isSpatial ? 15 : 13}>{ logText }</Text>
+              : <Text size={isSpatial ? 16 : 13}>{t('setting_other_log_tip_null')}</Text>
           }
         </View>
       </ConfirmAlert>
@@ -94,7 +97,7 @@ const styles = createStyle({
   checkBox: {
     // paddingTop: 10,
     paddingBottom: 15,
-    marginLeft: -25,
+    marginLeft: isSpatial ? 0 : -25,
   },
   btn: {
     flexDirection: 'row',

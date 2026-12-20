@@ -1,3 +1,4 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import type { Track as RNTrack } from 'react-native-track-player'
 
 declare global {
@@ -31,7 +32,7 @@ declare global {
         /**
           * 当前播放歌曲的列表 id
           */
-        listId: string
+        listId: string | null
         /**
           * 是否属于 “稍后播放”
           */
@@ -69,6 +70,8 @@ declare global {
       }
 
       interface SavedPlayInfo {
+        // Older v1.9.4 snapshots only stored an index, which moves on sync.
+        musicId?: string
         time: number
         maxTime: number
         listId: string

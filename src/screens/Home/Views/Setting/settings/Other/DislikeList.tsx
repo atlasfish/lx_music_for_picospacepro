@@ -1,3 +1,4 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { memo, useRef } from 'react'
 import { StyleSheet, View } from 'react-native'
 
@@ -28,10 +29,9 @@ export default memo(() => {
   }
 
   return (
-    <SubTitle title={t('setting__other_dislike_list')}>
-      <View style={styles.ruleNum}>
-        <Text>{t('setting__other_dislike_list_label', { num: ruleNum })}</Text>
-      </View>
+    <SubTitle title={t('setting__other_dislike_list')}
+      detail={<Text>{t('setting__other_dislike_list_label', { num: ruleNum })}</Text>}
+      detailStyle={styles.ruleNum}>
       <View style={styles.btn}>
         <Button onPress={handleShow}>{t('setting_other_dislike_list_show_btn')}</Button>
       </View>

@@ -1,3 +1,4 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { useRef, useImperativeHandle, forwardRef, useState, useCallback, memo, useEffect } from 'react'
 import Text from '@/components/common/Text'
 import { createStyle } from '@/utils/tools'
@@ -5,6 +6,7 @@ import Dialog, { type DialogType } from '@/components/common/Dialog'
 import { FlatList, TouchableOpacity, View, type FlatListProps as _FlatListProps } from 'react-native'
 import { scaleSizeH } from '@/utils/pixelRatio'
 import { useTheme } from '@/store/theme/hook'
+import { useSettingValue } from '@/store/setting/hook'
 import { type DuplicateMusicItem, filterDuplicateMusic } from './utils'
 import { getListMusics, removeListMusics } from '@/core/list'
 import { Icon } from '@/components/common/Icon'
@@ -13,9 +15,10 @@ import { playList } from '@/core/player/player'
 import { useI18n } from '@/lang'
 import { handleRemove } from '../MusicList/listAction'
 import Button from '@/components/common/Button'
+import { isSpatial } from '@/xr/platform'
 
 type FlatListProps = _FlatListProps<DuplicateMusicItem>
-const ITEM_HEIGHT = scaleSizeH(56)
+const ITEM_HEIGHT = isSpatial ? 68 : scaleSizeH(56)
 
 const Title = ({ title }: {
   title: string
@@ -47,35 +50,48 @@ const ListItem = memo(({ info, index, onRemove, onPlay, selectedList, onPress }:
   onPress: (info: DuplicateMusicItem) => void
 }) => {
   const theme = useTheme()
+  const t = useI18n()
   const isSelected = selectedList.includes(info)
+  const sourceType = useSettingValue('common.sourceNameType')
+  const source = info.musicInfo.source
+  const labelColor = theme[isSpatial ? 'c-font-label' : 'c-300']
+  const button = isSpatial
+    ? { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: theme['c-button-background'] } as const
+    : styles.listItemBtn
 
   return (
     <View style={{ ...styles.listItem, height: ITEM_HEIGHT, backgroundColor: isSelected ? theme['c-primary-background-hover'] : 'rgba(0,0,0,0)' }} onStartShouldSetResponder={() => true}>
       {/* <View style={styles.listItemLabel}>
         <Text style={styles.sn} size={13} color={theme['c-300']}>{info.index + 1}</Text>
       </View> */}
-      <TouchableOpacity style={styles.listItemInfo} onPress={() => { onPress(info) }}>
-        <Text color={theme['c-font']} size={14} numberOfLines={1}>{info.musicInfo.name}</Text>
+      <TouchableOpacity style={styles.listItemInfo} onPress={() => { onPress(info) }}
+        accessibilityRole={isSpatial ? 'checkbox' : undefined}
+        accessibilityState={isSpatial ? { checked: isSelected } : undefined}>
+        <Text color={theme['c-font']} size={isSpatial ? 17 : 14} numberOfLines={1}>{info.musicInfo.name}</Text>
         <View style={styles.listItemAlbum}>
-          <Text color={theme['c-font']} size={12} numberOfLines={1}>
+          <Text color={theme['c-font']} size={isSpatial ? 15 : 12} numberOfLines={1}>
             {info.musicInfo.singer}
             {
               info.musicInfo.meta.albumName ? (
-                <Text color={theme['c-font-label']} size={12} numberOfLines={1}> ({info.musicInfo.meta.albumName})</Text>
+                <Text color={theme['c-font-label']} size={isSpatial ? 15 : 12} numberOfLines={1}> ({info.musicInfo.meta.albumName})</Text>
               ) : null
             }
           </Text>
         </View>
       </TouchableOpacity>
       <View style={styles.listItemLabel}>
-        <Text style={styles.listItemLabelText} size={13} color={theme['c-300']}>{ info.musicInfo.source }</Text>
-        <Text style={styles.listItemLabelText} size={13} color={theme['c-300']}>{info.musicInfo.interval}</Text>
+        <Text style={styles.listItemLabelText} numberOfLines={1} size={isSpatial ? 15 : 13} color={labelColor}>
+          {isSpatial ? source === 'local' ? t('xr_local_source') : t(`source_${sourceType}_${source}`) : source}
+        </Text>
+        <Text style={styles.listItemLabelText} size={isSpatial ? 15 : 13} color={labelColor}>{info.musicInfo.interval}</Text>
       </View>
       <View style={styles.listItemBtns}>
-        <Button style={styles.listItemBtn} onPress={() => { onPlay(info) }}>
+        <Button style={button} onPress={() => { onPlay(info) }}
+          accessibilityLabel={isSpatial ? t('play') : undefined}>
           <Icon name="play-outline" style={{ color: theme['c-button-font'] }} size={18} />
         </Button>
-        <Button style={styles.listItemBtn} onPress={() => { onRemove(index) }}>
+        <Button style={button} onPress={() => { onRemove(index) }}
+          accessibilityLabel={isSpatial ? t('list_remove') : undefined}>
           <Icon name="remove" style={{ color: theme['c-button-font'] }} size={18} />
         </Button>
       </View>
@@ -208,6 +224,7 @@ export interface ModalType {
 const initInfo = {}
 
 const Modal = forwardRef<ModalType, {}>((props, ref) => {
+  const t = useI18n()
   const [info, setInfo] = useState<LX.List.MyListInfo>(initInfo as LX.List.MyListInfo)
   const dialogRef = useRef<DialogType>(null)
   useImperativeHandle(ref, () => ({
@@ -227,11 +244,12 @@ const Modal = forwardRef<ModalType, {}>((props, ref) => {
   }
 
   return (
-    <Dialog ref={dialogRef} onHide={handleHide}>
+    <Dialog ref={dialogRef} onHide={handleHide}
+      title={isSpatial ? `${t('lists__duplicate')} · ${info.name ?? ''}` : undefined}>
       {
         info.name
           ? (<>
-              <Title title={info.name} />
+              {isSpatial ? null : <Title title={info.name} />}
               <List listId={info.id} />
             </>)
           : null
@@ -306,6 +324,7 @@ const styles = createStyle({
   },
   listItemLabel: {
     flex: 0,
+    ...(isSpatial ? { alignItems: 'flex-end' as const, maxWidth: '28%' as const } : {}),
   },
   listItemLabelText: {
     paddingHorizontal: 5,
@@ -313,7 +332,7 @@ const styles = createStyle({
   listItemBtns: {
     flex: 0,
     flexDirection: 'row',
-    gap: 5,
+    gap: isSpatial ? 12 : 5,
     paddingHorizontal: 8,
   },
   listItemBtn: {

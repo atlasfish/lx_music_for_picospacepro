@@ -1,3 +1,4 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { memo } from 'react'
 
 import Theme from '../Theme'
@@ -18,6 +19,7 @@ import IsShowBackBtn from './IsShowBackBtn'
 import IsShowExitBtn from './IsShowExitBtn'
 import DrawerLayoutPosition from './DrawerLayoutPosition'
 import { useI18n } from '@/lang/i18n'
+import { isSpatial } from '@/xr/platform'
 
 export default memo(() => {
   const t = useI18n()
@@ -25,6 +27,7 @@ export default memo(() => {
 
   return (
     <Section title={t('setting_basic')}>
+      {isSpatial ? <><Language /><FontSize /></> : null}
       <IsStartupAutoPlay />
       <IsStartupPushPlayDetailScreen />
       <IsShowBackBtn />
@@ -34,13 +37,11 @@ export default memo(() => {
       <IsAllowProgressBarSeek />
       <IsUseSystemFileSelector />
       <IsAlwaysKeepStatusbarHeight />
-      <Theme />
+      {!isSpatial ? <Theme /> : null}
       <DrawerLayoutPosition />
-      <Language />
-      <FontSize />
+      {!isSpatial ? <><Language /><FontSize /></> : null}
       <ShareType />
-      <Source />
-      <SourceName />
+      {!isSpatial ? <><Source /><SourceName /></> : null}
     </Section>
   )
 })

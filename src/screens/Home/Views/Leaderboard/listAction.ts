@@ -1,3 +1,4 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { createList, setTempList } from '@/core/list'
 import { playList } from '@/core/player/player'
 import { getListDetail, getListDetailAll } from '@/core/leaderboard'
@@ -33,15 +34,15 @@ export const handlePlay = async(id: string, list?: LX.Music.MusicInfoOnline[], i
 
 export const handleCollect = async(id: string, name: string, source: LX.OnlineSource) => {
   const listId = getListId(id)
-  const targetList = listState.userList.find(l => l.sourceListId == listId)
+  const targetList = listState.userList.find(l => l.source === source && l.sourceListId === listId)
   if (targetList) {
     const confirm = await confirmDialog({
-      message: global.i18n.t('duplicate_list_tip', { name: targetList.name }),
+      message: global.i18n.t('list_sync_confirm_tip', { name: targetList.name }),
       cancelButtonText: global.i18n.t('list_import_part_button_cancel'),
       confirmButtonText: global.i18n.t('confirm_button_text'),
     })
     if (!confirm) return
-    void syncSourceList(targetList)
+    await syncSourceList(targetList)
     return
   }
 

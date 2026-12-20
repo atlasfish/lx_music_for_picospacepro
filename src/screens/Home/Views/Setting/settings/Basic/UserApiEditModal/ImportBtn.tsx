@@ -1,3 +1,4 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { useMemo, useRef } from 'react'
 
 import DorpDownMenu, { type DorpDownMenuProps as _DorpDownMenuProps } from '@/components/common/DorpDownMenu'
@@ -9,6 +10,7 @@ import { state } from '@/store/userApi'
 import { tipDialog } from '@/utils/tools'
 
 import { useTheme } from '@/store/theme/hook'
+import { isSpatial } from '@/xr/platform'
 
 interface BtnProps {
   btnStyle?: _DorpDownMenuProps<any[]>['btnStyle']
@@ -31,7 +33,7 @@ export default ({ btnStyle }: BtnProps) => {
   type DorpDownMenuProps = _DorpDownMenuProps<typeof importTypes>
 
   const handleAction: DorpDownMenuProps['onPress'] = ({ action }) => {
-    if (state.list.length > 20) {
+    if (state.list.length >= 20) {
       void tipDialog({
         message: t('user_api_max_tip'),
         btnText: t('ok'),
@@ -54,7 +56,7 @@ export default ({ btnStyle }: BtnProps) => {
       center
       onPress={handleAction}
     >
-      <Text size={14} color={theme['c-button-font']}>{t('user_api_btn_import')}</Text>
+      <Text size={isSpatial ? 16 : 14} color={theme['c-button-font']}>{t('user_api_btn_import')}</Text>
       <ScriptImportExport ref={scriptImportExportRef} />
       <ScriptImportOnline ref={scriptImportOnlineRef} />
     </DorpDownMenu>

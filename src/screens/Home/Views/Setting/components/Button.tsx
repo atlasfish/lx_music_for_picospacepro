@@ -1,9 +1,11 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { memo } from 'react'
 
 import Button, { type BtnProps } from '@/components/common/Button'
 import Text from '@/components/common/Text'
 import { useTheme } from '@/store/theme/hook'
 import { createStyle } from '@/utils/tools'
+import { isSpatial } from '@/xr/platform'
 
 type ButtonProps = BtnProps
 
@@ -11,8 +13,9 @@ export default memo(({ disabled, onPress, children }: ButtonProps) => {
   const theme = useTheme()
 
   return (
-    <Button style={{ ...styles.button, backgroundColor: theme['c-button-background'] }} onPress={onPress} disabled={disabled}>
-      <Text size={14} color={theme['c-button-font']}>{children}</Text>
+    <Button style={[styles.button, isSpatial && { minHeight: 56, borderRadius: 28, paddingHorizontal: 22, justifyContent: 'center' },
+      { backgroundColor: theme['c-button-background'] }]} onPress={onPress} disabled={disabled}>
+      <Text size={isSpatial ? 16 : 14} color={theme['c-button-font']}>{children}</Text>
     </Button>
   )
 })

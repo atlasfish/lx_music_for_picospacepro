@@ -1,3 +1,4 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 // @flow
 
 import { Navigation } from 'react-native-navigation'
@@ -10,6 +11,8 @@ import {
   // Setting,
 } from '@/screens'
 import { Provider } from '@/store/Provider'
+import { SheetHost } from '@/xr/SheetHost'
+import NoticeModal from './components/NoticeModal'
 
 import {
   HOME_SCREEN,
@@ -19,6 +22,7 @@ import {
   VERSION_MODAL,
   PACT_MODAL,
   SYNC_MODE_MODAL,
+  NOTICE_MODAL,
   // SETTING_SCREEN,
 } from './screenNames'
 import VersionModal from './components/VersionModal'
@@ -27,15 +31,11 @@ import SyncModeModal from './components/SyncModeModal'
 
 function WrappedComponent(Component: any) {
   return function inject(props: Record<string, any>) {
-    const EnhancedComponent = () => (
+    return (
       <Provider>
-        <Component
-          {...props}
-        />
+        <SheetHost><Component {...props} /></SheetHost>
       </Provider>
     )
-
-    return <EnhancedComponent />
   }
 }
 
@@ -47,6 +47,7 @@ export default () => {
   Navigation.registerComponent(VERSION_MODAL, () => WrappedComponent(VersionModal))
   Navigation.registerComponent(PACT_MODAL, () => WrappedComponent(PactModal))
   Navigation.registerComponent(SYNC_MODE_MODAL, () => WrappedComponent(SyncModeModal))
+  Navigation.registerComponent(NOTICE_MODAL, () => WrappedComponent(NoticeModal))
   // Navigation.registerComponent(SETTING_SCREEN, () => WrappedComponent(Setting))
 
   console.info('All screens have been registered...')

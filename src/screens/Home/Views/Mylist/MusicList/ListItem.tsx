@@ -1,3 +1,4 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { memo, useRef } from 'react'
 import { View, TouchableOpacity } from 'react-native'
 import { LIST_ITEM_HEIGHT } from '@/config/constant'
@@ -10,7 +11,10 @@ import { scaleSizeH } from '@/utils/pixelRatio'
 import Text from '@/components/common/Text'
 import Badge from '@/components/common/Badge'
 
-export const ITEM_HEIGHT = scaleSizeH(LIST_ITEM_HEIGHT)
+import { isSpatial } from '@/xr/platform'
+import { useI18n } from '@/lang'
+
+export const ITEM_HEIGHT = isSpatial ? Math.max(90, scaleSizeH(LIST_ITEM_HEIGHT)) : scaleSizeH(LIST_ITEM_HEIGHT)
 
 
 export default memo(({ item, index, activeIndex, onPress, onShowMenu, onLongPress, selectedList, rowInfo, isShowAlbumName, isShowInterval }: {
@@ -26,6 +30,7 @@ export default memo(({ item, index, activeIndex, onPress, onShowMenu, onLongPres
   isShowInterval: boolean
 }) => {
   const theme = useTheme()
+  const t = useI18n()
 
   const isSelected = selectedList.includes(item)
   // console.log(item.name, selectedList, selectedList.includes(item))
@@ -44,33 +49,44 @@ export default memo(({ item, index, activeIndex, onPress, onShowMenu, onLongPres
   const singer = `${item.singer}${isShowAlbumName && item.meta.albumName ? ` · ${item.meta.albumName}` : ''}`
 
   return (
-    <View style={{ ...styles.listItem, width: rowInfo.rowWidth, height: ITEM_HEIGHT, backgroundColor: isSelected ? theme['c-primary-background-hover'] : 'rgba(0,0,0,0)', opacity: isSupported ? 1 : 0.5 }}>
-      <TouchableOpacity style={styles.listItemLeft} onPress={() => { onPress(item, index) }} onLongPress={() => { onLongPress(item, index) }}>
+    <View style={{
+      ...styles.listItem,
+      width: rowInfo.rowWidth,
+      height: ITEM_HEIGHT,
+      borderRadius: isSpatial ? 18 : 0,
+      backgroundColor: isSelected ? theme[isSpatial ? 'c-button-background-selected' : 'c-primary-background-hover'] : 'transparent',
+      opacity: isSupported ? 1 : 0.5,
+    }}>
+      <TouchableOpacity style={[styles.listItemLeft, isSpatial && { height: '100%' }]} accessibilityRole="button"
+        accessibilityState={{ selected: isSelected }} onPress={() => { onPress(item, index) }} onLongPress={() => { onLongPress(item, index) }}>
         {
-          active
-            ? <Icon style={styles.sn} name="play-outline" size={13} color={theme['c-primary-font']} />
-            : <Text style={styles.sn} size={13} color={theme['c-300']}>{index + 1}</Text>
+          active || (isSpatial && isSelected)
+            ? <Icon style={styles.sn} name={isSpatial && isSelected ? 'checkbox-marked' : 'play-outline'} rawSize={isSpatial ? 23 : undefined} size={13} color={theme['c-primary-font']} />
+            : <Text style={styles.sn} size={isSpatial ? 14 : 13} color={theme[isSpatial ? 'c-font-label' : 'c-300']}>{index + 1}</Text>
         }
         <View style={styles.itemInfo}>
           {/* <View style={styles.listItemTitle}> */}
-          <Text color={active ? theme['c-primary-font'] : theme['c-font']} numberOfLines={1}>{item.name}</Text>
+          <Text size={isSpatial ? 17 : 15} style={isSpatial ? { fontWeight: '600' } : undefined}
+            color={active ? theme['c-primary-font'] : theme['c-font']} numberOfLines={1}>{item.name}</Text>
           {/* </View> */}
           <View style={styles.listItemSingle}>
             <Badge>{item.source.toUpperCase()}</Badge>
-            <Text style={styles.listItemSingleText} size={11} color={active ? theme['c-primary-alpha-200'] : theme['c-500']} numberOfLines={1}>
+            <Text style={styles.listItemSingleText} size={isSpatial ? 14 : 11} color={isSpatial ? theme['c-font-label'] : active ? theme['c-primary-alpha-200'] : theme['c-500']} numberOfLines={1}>
               {singer}
             </Text>
           </View>
         </View>
         {
           isShowInterval ? (
-            <Text size={12} color={active ? theme['c-primary-alpha-400'] : theme['c-250']} numberOfLines={1}>{item.interval}</Text>
+            <Text size={isSpatial ? 14 : 12} color={isSpatial ? theme['c-font-label'] : active ? theme['c-primary-alpha-400'] : theme['c-250']} numberOfLines={1}>{item.interval}</Text>
           ) : null
         }
       </TouchableOpacity>
       {/* <View style={styles.listItemRight}> */}
-      <TouchableOpacity onPress={handleShowMenu} ref={moreButtonRef} style={styles.moreButton}>
-        <Icon name="dots-vertical" style={{ color: theme['c-350'] }} size={12} />
+      <TouchableOpacity onPress={handleShowMenu} ref={moreButtonRef} accessibilityRole="button"
+        accessibilityLabel={t('xr_more') + ' · ' + item.name}
+        style={isSpatial ? { width: 60, height: 60, alignItems: 'center', justifyContent: 'center' } : styles.moreButton}>
+        <Icon name="dots-vertical" color={theme[isSpatial ? 'c-font' : 'c-350']} size={12} rawSize={isSpatial ? 23 : undefined} />
       </TouchableOpacity>
       {/* </View> */}
     </View>

@@ -1,3 +1,4 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { useRef, useImperativeHandle, forwardRef, useState } from 'react'
 import Text from '@/components/common/Text'
 import { View, TouchableOpacity } from 'react-native'
@@ -8,6 +9,7 @@ import Dialog, { type DialogType } from '@/components/common/Dialog'
 import Button from '@/components/common/Button'
 import List from './List'
 import ImportBtn from './ImportBtn'
+import { isSpatial } from '@/xr/platform'
 
 // interface UrlInputType {
 //   setText: (text: string) => void
@@ -65,7 +67,7 @@ export default forwardRef<UserApiEditModalType, {}>((props, ref) => {
   const dialogRef = useRef<DialogType>(null)
   // const sourceSelectorRef = useRef<SourceSelectorType>(null)
   // const inputRef = useRef<UrlInputType>(null)
-  const [visible, setVisible] = useState(false)
+  const [visible, setVisible] = useState(isSpatial)
   const theme = useTheme()
   const t = useI18n()
 
@@ -102,26 +104,38 @@ export default forwardRef<UserApiEditModalType, {}>((props, ref) => {
   return (
     visible
       ? (
-          <Dialog ref={dialogRef} bgHide={false}>
+          <Dialog ref={dialogRef} bgHide={false} title={isSpatial ? t('user_api_title') : undefined}>
             <View style={styles.content}>
               {/* <UrlInput ref={inputRef} /> */}
-              <Text size={16} style={styles.title}>{t('user_api_title')}</Text>
+              {isSpatial ? null : <Text size={16} style={styles.title}>{t('user_api_title')}</Text>}
               <List />
-              <View style={styles.tips}>
-                <Text style={styles.tipsText} size={12}>
-                  {t('user_api_readme')}
-                </Text>
-                <TouchableOpacity onPress={openFAQPage}>
-                  <Text style={{ ...styles.tipsText, textDecorationLine: 'underline' }} size={12} color={theme['c-primary-font']}>FAQ</Text>
-                </TouchableOpacity>
-                <View>
-                  <Text style={styles.tipsText} size={12}>{t('user_api_note')}</Text>
+              {isSpatial ? (
+                <View style={styles.spatialTips}>
+                  <View style={styles.faqRow}>
+                    <Text size={16}>{t('user_api_readme')}</Text>
+                    <TouchableOpacity accessibilityRole="link" style={styles.faqLink} onPress={openFAQPage}>
+                      <Text style={styles.underlined} size={16} color={theme['c-primary-font']}>FAQ</Text>
+                    </TouchableOpacity>
+                  </View>
+                  <Text size={16}>{t('user_api_note')}</Text>
                 </View>
-              </View>
+              ) : (
+                <View style={styles.tips}>
+                  <Text style={styles.tipsText} size={12}>
+                    {t('user_api_readme')}
+                  </Text>
+                  <TouchableOpacity onPress={openFAQPage}>
+                    <Text style={[styles.tipsText, styles.underlined]} size={12} color={theme['c-primary-font']}>FAQ</Text>
+                  </TouchableOpacity>
+                  <View>
+                    <Text style={styles.tipsText} size={12}>{t('user_api_note')}</Text>
+                  </View>
+                </View>
+              )}
             </View>
             <View style={styles.btns}>
               <Button style={{ ...styles.btn, backgroundColor: theme['c-button-background'] }} onPress={handleCancel}>
-                <Text size={14} color={theme['c-button-font']}>{t('close')}</Text>
+                <Text size={isSpatial ? 16 : 14} color={theme['c-button-font']}>{t('close')}</Text>
               </Button>
               <ImportBtn btnStyle={{ ...styles.btn, backgroundColor: theme['c-button-background'] }} />
             </View>
@@ -157,6 +171,25 @@ const styles = createStyle({
     // lineHeight: 18,
     // backgroundColor: 'rgba(0, 0, 0, 0.2)',
   },
+  spatialTips: {
+    paddingHorizontal: 7,
+    paddingBottom: 8,
+  },
+  faqRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+  },
+  faqLink: {
+    minHeight: 48,
+    minWidth: 48,
+    paddingHorizontal: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  underlined: {
+    textDecorationLine: 'underline',
+  },
   btns: {
     flexDirection: 'row',
     justifyContent: 'center',
@@ -168,7 +201,9 @@ const styles = createStyle({
     flex: 1,
     padding: 10,
     alignItems: 'center',
-    borderRadius: 4,
+    borderRadius: isSpatial ? 22 : 4,
+    justifyContent: 'center',
+    minHeight: isSpatial ? 46 : 0,
     marginRight: 15,
   },
 })

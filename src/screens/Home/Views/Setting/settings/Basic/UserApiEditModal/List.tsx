@@ -1,7 +1,8 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { useCallback } from 'react'
 import Text from '@/components/common/Text'
 import { View, TouchableOpacity, ScrollView } from 'react-native'
-import { confirmDialog, createStyle } from '@/utils/tools'
+import { confirmDialog, createStyle, toast } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
 import { useI18n } from '@/lang'
 import { useUserApiList, state as userApiState } from '@/store/userApi'
@@ -13,6 +14,8 @@ import { Icon } from '@/components/common/Icon'
 import settingState from '@/store/setting/state'
 import apiSourceInfo from '@/utils/musicSdk/api-source-info'
 import { setApiSource } from '@/core/apiSource'
+import { isSpatial } from '@/xr/platform'
+import SourceActions from './SourceActions'
 
 const formatVersionName = (version: string) => {
   return /^\d/.test(version) ? `v${version}` : version
@@ -54,12 +57,13 @@ const ListItem = ({ item, activeId, onRemove, onChangeAllowShowUpdateAlert }: {
           ) : null
         }
         <CheckBox check={item.allowShowUpdateAlert} label={t('user_api_allow_show_update_alert')} onChange={changeAllowShowUpdateAlert} size={0.86} />
+        {isSpatial ? <SourceActions item={item} active={activeId === item.id} remove={handleRemove} /> : null}
       </View>
-      <View style={styles.listItemRight}>
+      {!isSpatial ? <View style={styles.listItemRight}>
         <TouchableOpacity style={styles.btn} onPress={handleRemove}>
           <Icon name="close" color={theme['c-button-font']} />
         </TouchableOpacity>
-      </View>
+      </View> : null}
     </View>
   )
 }
@@ -87,13 +91,13 @@ export default () => {
       bgClose: false,
     })
     if (!confirm) return
-    void removeUserApi([id]).finally(() => {
+    void removeUserApi([id]).then(() => {
       if (settingState.setting['common.apiSource'] == id) {
         let backApiId = apiSourceInfo.find(api => !api.disabled)?.id
-        if (!backApiId) backApiId = userApiState.list[0]?.id
+        if (!backApiId && !isSpatial) backApiId = userApiState.list[0]?.id
         setApiSource(backApiId ?? '')
       }
-    })
+    }).catch(() => { toast(global.i18n.t('xr_failed_action')) })
   }, [])
   const handleChangeAllowShowUpdateAlert = useCallback((id: string, enabled: boolean) => {
     void setUserApiAllowShowUpdateAlert(id, enabled)
@@ -115,7 +119,9 @@ export default () => {
               />
               )
             })
-            : <Text style={styles.tipText} color={theme['c-font-label']}>{t('user_api_empty')}</Text>
+            : <Text style={styles.tipText} size={isSpatial ? 16 : undefined} color={theme['c-font-label']}>
+                {t(isSpatial ? 'xr_empty' : 'user_api_empty')}
+              </Text>
         }
       </View>
     </ScrollView>

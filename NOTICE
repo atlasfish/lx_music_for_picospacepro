@@ -1,0 +1,26 @@
+LX Music XR for PICO Space Pro
+https://github.com/atlasfish/lx_music_for_picospacepro
+
+This is an unofficial fork of LX Music Mobile by 落雪无痕 (lyswhut) and contributors.
+Upstream version 1.9.4, commit c7ea485b7c4009fb708c043b4003269ddbe1b54f
+https://github.com/lyswhut/lx-music-mobile
+
+The upstream Apache License, Version 2.0 is included in LICENSE.
+The upstream project terms are preserved in doc/UPSTREAM-TERMS.md.
+All original notices and licenses for third-party components still apply.
+
+Modified by atlasfish for PICO OS 6. Changes include Android packaging and
+dependencies, a spatial interface, a record cabinet and turntable, audio
+analysis, immersive environments, lyrics, navigation, settings and tests.
+The XR code contributions are distributed under the Apache License, Version 2.0.
+
+Files without comment syntax modified by this fork include .nvmrc (Node
+version), package.json (project metadata and install step), and the language
+catalogues src/lang/en-us.json, src/lang/zh-cn.json and src/lang/zh-tw.json
+(XR controls, attribution and release information).
+
+Adaptations of GRIP420's MK2 1210 Turntable - Old and own.guest's KIHA 32 Diesel
+are licensed under CC BY 4.0. See xr/ASSETS.md and the bundled notice in
+android/app/src/main/assets/licenses/NOTICE.md for original links, attribution,
+changes and other asset terms. The code license does not grant rights to
+external content, trademarks, music services or third-party SDKs.

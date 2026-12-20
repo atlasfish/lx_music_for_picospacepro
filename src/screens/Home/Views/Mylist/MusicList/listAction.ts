@@ -1,4 +1,5 @@
-import { addListMusics, removeListMusics, updateListMusicPosition, updateListMusics } from '@/core/list'
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
+import { addListMusics, overwriteListMusics, removeListMusics, updateListMusicPosition, updateListMusics } from '@/core/list'
 import { playList, playListById, playNext } from '@/core/player/player'
 import { addTempPlayList } from '@/core/player/tempPlayList'
 import settingState from '@/store/setting/state'
@@ -145,31 +146,30 @@ export const handleDislikeMusic = async(musicInfo: SelectInfo['musicInfo']) => {
 }
 
 export const handleToggleSource = async(listId: string, musicInfo: LX.Music.MusicInfo, toggleMusicInfo: LX.Music.MusicInfoOnline) => {
-  const list = getListMusicSync(listId)
   const oldId = musicInfo.id
-  let oldIdx = list.findIndex(m => m.id == oldId)
-  if (oldIdx < 0) {
-    void addListMusics(listId, [toggleMusicInfo], settingState.setting['list.addMusicLocationType'])
+  const id = toggleMusicInfo.id
+  if (oldId === id) return false
+  let list = getListMusicSync(listId)
+  const duplicate = list.some(m => m.id === id)
+  if (!list.some(m => m.id === oldId)) {
+    if (duplicate) return false
+    await addListMusics(listId, [toggleMusicInfo], settingState.setting['list.addMusicLocationType'])
     return true
   }
-  const id = toggleMusicInfo.id
-  const index = list.findIndex(m => m.id == id)
-  const removeIds = [oldId]
-  if (index > -1) {
+  if (duplicate) {
     if (!await confirmDialog({
       message: global.i18n.t('music_toggle__duplicate_tip'),
       cancelButtonText: global.i18n.t('dialog_cancel'),
       confirmButtonText: global.i18n.t('dialog_confirm'),
     })) return false
-    removeIds.push(id)
+    list = getListMusicSync(listId)
+    if (!list.some(m => m.id === oldId)) return false
   }
-  void removeListMusics(listId, removeIds).then(async() => {
-    await addListMusics(listId, [toggleMusicInfo], 'bottom')
-    if (index != -1 && index < oldIdx) oldIdx--
-    await updateListMusicPosition(listId, oldIdx, [id])
-    if (playerState.playMusicInfo.listId == listId && playerState.playMusicInfo.musicInfo?.id == oldId) {
-      void playListById(listId, toggleMusicInfo.id)
-    }
-  })
+  // Publish one ordered list. Removing first could lose the original on an
+  // interrupted write and would expose the intermediate state to sync.
+  await overwriteListMusics(listId, list.filter(m => m.id !== id).map(m => m.id === oldId ? toggleMusicInfo : m))
+  if (playerState.playMusicInfo.listId === listId && playerState.playMusicInfo.musicInfo?.id === oldId) {
+    await playListById(listId, id)
+  }
   return true
 }

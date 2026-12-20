@@ -1,3 +1,4 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { memo, useCallback } from 'react'
 
 import { StyleSheet, TouchableOpacity, View } from 'react-native'
@@ -6,6 +7,8 @@ import Input from '@/components/common/Input'
 import { useTheme } from '@/store/theme/hook'
 import Text from '@/components/common/Text'
 import { createStyle } from '@/utils/tools'
+import { isSpatial } from '@/xr/platform'
+import SpatialActions from './SpatialActions'
 
 
 export interface TextAreaItemProps extends InputProps {
@@ -23,22 +26,26 @@ export default memo(({ value, label, onOnlineMatch, onChanged, style, ...props }
 
   return (
     <View style={styles.container}>
-      <View style={styles.header}>
-        <Text style={styles.label} size={14}>{label}</Text>
-        {
-          onChanged ? (
-            <View style={styles.btns}>
-              <TouchableOpacity onPress={handleRemove}>
-                <Text size={13} color={theme['c-button-font']}>{global.i18n.t('metadata_edit_modal_form_remove_lyric')}</Text>
-              </TouchableOpacity>
-              <TouchableOpacity onPress={onOnlineMatch}>
-                <Text size={13} color={theme['c-button-font']}>{global.i18n.t('metadata_edit_modal_form_match_lyric')}</Text>
-              </TouchableOpacity>
-            </View>
-          ) : null
-        }
-      </View>
+      {isSpatial && onChanged && onOnlineMatch
+        ? <SpatialActions label={label} actions={[
+          { label: global.i18n.t('metadata_edit_modal_form_remove_lyric'), onPress: handleRemove, disabled: !value },
+          { label: global.i18n.t('metadata_edit_modal_form_match_lyric'), onPress: onOnlineMatch },
+        ]} />
+        : <View style={styles.header}>
+            <Text style={styles.label} size={14}>{label}</Text>
+            {onChanged
+              ? <View style={styles.btns}>
+                  <TouchableOpacity onPress={handleRemove}>
+                    <Text size={13} color={theme['c-button-font']}>{global.i18n.t('metadata_edit_modal_form_remove_lyric')}</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity onPress={onOnlineMatch}>
+                    <Text size={13} color={theme['c-button-font']}>{global.i18n.t('metadata_edit_modal_form_match_lyric')}</Text>
+                  </TouchableOpacity>
+                </View>
+              : null}
+          </View>}
       <Input
+        accessibilityLabel={isSpatial ? label : undefined}
         value={value}
         onChangeText={onChanged}
         scrollEnabled={false}

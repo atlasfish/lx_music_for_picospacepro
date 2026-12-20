@@ -1,5 +1,6 @@
-import { memo, useMemo, useEffect, useRef, useCallback } from 'react'
-import { View, FlatList, type FlatListProps, type NativeSyntheticEvent, type NativeScrollEvent, type LayoutChangeEvent } from 'react-native'
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
+import { memo, useMemo, useEffect, useRef, useCallback, useState } from 'react'
+import { Animated, Easing, Pressable, View, FlatList, type FlatListProps, type NativeSyntheticEvent, type NativeScrollEvent, type LayoutChangeEvent } from 'react-native'
 // import { useLayout } from '@/utils/hooks'
 import { type Line, useLrcPlay, useLrcSet } from '@/plugins/lyric'
 import { createStyle } from '@/utils/tools'
@@ -10,6 +11,9 @@ import { AnimatedColorText } from '@/components/common/Text'
 import { setSpText } from '@/utils/pixelRatio'
 import playerState from '@/store/player/state'
 import { scrollTo } from '@/utils/scroll'
+import { useIsPlay, usePlayerMusicInfo, useProgress } from '@/store/player/hook'
+import { lyricOffset, activeVerse, wordTimings, type WordTiming } from '@/xr/wordTiming'
+import { isSpatial } from '@/xr/platform'
 import PlayLine, { type PlayLineType } from '../components/PlayLine'
 // import { screenkeepAwake } from '@/utils/nativeModules/utils'
 // import { log } from '@/utils/log'
@@ -17,31 +21,74 @@ import PlayLine, { type PlayLineType } from '../components/PlayLine'
 
 type FlatListType = FlatListProps<Line>
 
+// Only the active line owns an animation. LX progress updates, including
+// paused seeks, always replace the animation's position.
+const SungWords = ({ line, words }: { line: Line, words: WordTiming[] }) => {
+  const theme = useTheme()
+  const playing = useIsPlay()
+  const rate = useSettingValue('player.playbackRate')
+  const { nowPlayTime } = useProgress()
+  const elapsed = Math.round(nowPlayTime * 1000) - line.time
+  const position = useMemo(() => new Animated.Value(0), [])
+  useEffect(() => {
+    // A line callback may precede the next one-second player sample.
+    const start = Math.max(0, elapsed)
+    position.setValue(start)
+    const end = words.reduce((last, word) => Math.max(last, word.end), 0)
+    if (!playing || end <= start || rate <= 0) return
+    const animation = Animated.timing(position, {
+      toValue: end,
+      duration: (end - start) / rate,
+      easing: Easing.linear,
+      useNativeDriver: false,
+    })
+    animation.start()
+    return () => { animation.stop() }
+  }, [position, words, elapsed, playing, rate, line])
+
+  return useMemo(() => {
+    let cursor = 0
+    const parts = words.map(({ start, end, from, to }) => {
+      const prefix = line.text.slice(cursor, from)
+      cursor = to
+      const color = position.interpolate({
+        inputRange: [start, end],
+        outputRange: [theme['c-font'], theme['c-primary']],
+        extrapolate: 'clamp',
+      })
+      return <Animated.Text key={from}>{prefix}<Animated.Text style={{ color }}>{line.text.slice(from, to)}</Animated.Text></Animated.Text>
+    })
+    return <>{parts}{line.text.slice(cursor)}</>
+  }, [line, theme, position, words])
+}
+
 interface LineProps {
   line: Line
   lineNum: number
-  activeLine: number
+  onSeek: (time: number) => void
+  active: boolean
+  words: WordTiming[]
   onLayout: (lineNum: number, height: number, width: number) => void
 }
-const LrcLine = memo(({ line, lineNum, activeLine, onLayout }: LineProps) => {
+const LrcLine = memo(({ line, lineNum, active, words, onSeek, onLayout }: LineProps) => {
   const theme = useTheme()
+  const [focused, setFocused] = useState(false)
   const lrcFontSize = useSettingValue('playDetail.horizontal.style.lrcFontSize')
   const textAlign = useSettingValue('playDetail.style.align')
-  const size = lrcFontSize / 10
+  const size = lrcFontSize / 10 * (isSpatial ? 1.14 : 1)
   const lineHeight = setSpText(size) * 1.3
 
   const colors = useMemo(() => {
-    const active = activeLine == lineNum
     return active ? [
       theme['c-primary'],
-      theme['c-primary-alpha-200'],
+      isSpatial ? theme['c-primary-font'] : theme['c-primary-alpha-200'],
       1,
     ] as const : [
-      theme['c-350'],
-      theme['c-300'],
-      0.6,
+      isSpatial ? theme['c-font'] : theme['c-350'],
+      isSpatial ? theme['c-font-label'] : theme['c-300'],
+      isSpatial ? 0.85 : 0.6,
     ] as const
-  }, [activeLine, lineNum, theme])
+  }, [active, theme])
 
   const handleLayout = ({ nativeEvent }: LayoutChangeEvent) => {
     onLayout(lineNum, nativeEvent.layout.height, nativeEvent.layout.width)
@@ -50,12 +97,31 @@ const LrcLine = memo(({ line, lineNum, activeLine, onLayout }: LineProps) => {
   // textBreakStrategy="simple" 用于解决某些设备上字体被截断的问题
   // https://stackoverflow.com/a/72822360
   return (
-    <View style={styles.line} onLayout={handleLayout}>
+    <Pressable disabled={!isSpatial} onPress={() => { onSeek(line.time / 1000) }}
+      accessibilityRole={isSpatial ? 'button' : undefined}
+      accessibilityLabel={isSpatial ? [line.text, ...line.extendedLyrics].join(' ') : undefined}
+      accessibilityState={isSpatial ? { selected: active } : undefined}
+      onHoverIn={() => { setFocused(true) }} onHoverOut={() => { setFocused(false) }}
+      onFocus={() => { setFocused(true) }} onBlur={() => { setFocused(false) }}
+      style={({ pressed }) => [styles.line, isSpatial && {
+        paddingHorizontal: 20,
+        borderRadius: 18,
+        overflow: 'hidden',
+        backgroundColor: pressed || focused ? theme['c-button-background-selected'] : 'transparent',
+      }]}
+      onLayout={handleLayout}>
+      {isSpatial && active
+        ? <View pointerEvents="none" style={styles.markSlot}>
+            <View style={[styles.currentMark, { backgroundColor: theme['c-primary'] }]} />
+          </View>
+        : null}
       <AnimatedColorText style={{
         ...styles.lineText,
         textAlign,
         lineHeight,
-      }} textBreakStrategy="simple" color={colors[0]} opacity={colors[2]} size={size}>{line.text}</AnimatedColorText>
+      }} textBreakStrategy="simple" color={colors[0]} opacity={colors[2]} size={size}>
+        {active && words.length ? <SungWords line={line} words={words} /> : line.text}
+      </AnimatedColorText>
       {
         line.extendedLyrics.map((lrc, index) => {
           return (<AnimatedColorText style={{
@@ -65,25 +131,38 @@ const LrcLine = memo(({ line, lineNum, activeLine, onLayout }: LineProps) => {
           }} textBreakStrategy="simple" key={index} color={colors[1]} opacity={colors[2]} size={size * 0.8}>{lrc}</AnimatedColorText>)
         })
       }
-    </View>
+    </Pressable>
   )
-}, (prevProps, nextProps) => {
-  return prevProps.line === nextProps.line &&
-    prevProps.activeLine != nextProps.lineNum &&
-    nextProps.activeLine != nextProps.lineNum
 })
-const wait = async() => new Promise(resolve => setTimeout(resolve, 100))
 
 export default () => {
-  const lyricLines = useLrcSet()
-  const { line } = useLrcPlay()
+  const raw = useLrcSet()
+  const active = useLrcPlay()
+  const { lrc, lxlrc } = usePlayerMusicInfo()
+  const playing = useIsPlay()
+  const { nowPlayTime } = useProgress()
+  const manual = useSettingValue('playDetail.lyricOffset') ?? 0
+  const offset = useMemo(() => lyricOffset(lrc), [lrc]) + manual
+  const words = useMemo(() => wordTimings(lxlrc, raw), [lxlrc, raw])
+  const lines = useMemo(() => {
+    if (!lrc) return []
+    return offset ? raw.map(item => ({ ...item, time: item.time - offset })) : raw
+  }, [lrc, raw, offset])
+  const line = activeVerse(lines, nowPlayTime, playing, active)
+  return <LyricList lyricLines={lines} line={line} words={words} />
+}
+
+const LyricList = memo(({ lyricLines, line, words }: { lyricLines: Line[], line: number, words: WordTiming[][] }) => {
+  const [viewportHeight, setViewportHeight] = useState(0)
+  const single = isSpatial && lyricLines.length <= 1
   const flatListRef = useRef<FlatList>(null)
   const playLineRef = useRef<PlayLineType>(null)
   const isPauseScrollRef = useRef(true)
   const scrollTimoutRef = useRef<NodeJS.Timeout | null>(null)
   const delayScrollTimeout = useRef<NodeJS.Timeout | null>(null)
+  const scrollRetry = useRef<NodeJS.Timeout | null>(null)
+  const layoutFrame = useRef<number | null>(null)
   const lineRef = useRef({ line: 0, prevLine: 0 })
-  const isFirstSetLrc = useRef(true)
   const scrollInfoRef = useRef<NativeSyntheticEvent<NativeScrollEvent>['nativeEvent'] | null>(null)
   const listLayoutInfoRef = useRef<{ spaceHeight: number, lineHeights: number[] }>({ spaceHeight: 0, lineHeights: [] })
   const scrollCancelRef = useRef<(() => void) | null>(null)
@@ -102,10 +181,10 @@ export default () => {
 
   // const imgWidth = useMemo(() => layout.width * 0.75, [layout.width])
   const handleScrollToActive = (index = lineRef.current.line) => {
-    if (index < 0) return
+    if (index < 0 || single) return
     if (flatListRef.current) {
       // console.log('handleScrollToActive', index)
-      if (scrollInfoRef.current && lineRef.current.line - lineRef.current.prevLine == 1) {
+      if (!isSpatial && playerState.isPlay && scrollInfoRef.current && lineRef.current.line - lineRef.current.prevLine == 1) {
         let offset = listLayoutInfoRef.current.spaceHeight
         for (let line = 0; line < index; line++) {
           offset += listLayoutInfoRef.current.lineHeights[line]
@@ -124,8 +203,8 @@ export default () => {
         try {
           flatListRef.current.scrollToIndex({
             index,
-            animated: true,
-            viewPosition: 0.42,
+            animated: playerState.isPlay,
+            viewPosition: isSpatial ? 0.5 : 0.42,
           })
         } catch {}
       }
@@ -182,41 +261,40 @@ export default () => {
   }, [])
 
   useEffect(() => {
-    // linesRef.current = lyricLines
     listLayoutInfoRef.current.lineHeights = []
-    lineRef.current.prevLine = 0
-    lineRef.current.line = 0
-    if (!flatListRef.current) return
-    flatListRef.current.scrollToOffset({
-      offset: 0,
-      animated: false,
-    })
-    if (!lyricLines.length) return
+    isPauseScrollRef.current = true
+    if (scrollTimoutRef.current) clearTimeout(scrollTimoutRef.current)
+    scrollCancelRef.current?.()
+    playLineRef.current?.setVisible(false)
     playLineRef.current?.updateLyricLines(lyricLines)
-    requestAnimationFrame(() => {
-      if (isFirstSetLrc.current) {
-        isFirstSetLrc.current = false
-        setTimeout(() => {
-          isPauseScrollRef.current = false
-          handleScrollToActive()
-        }, 100)
-      } else {
-        if (delayScrollTimeout.current) clearTimeout(delayScrollTimeout.current)
-        delayScrollTimeout.current = setTimeout(() => {
-          handleScrollToActive(0)
-        }, 100)
-      }
+    flatListRef.current?.scrollToOffset({ offset: 0, animated: false })
+    const frame = requestAnimationFrame(() => {
+      isPauseScrollRef.current = false
+      handleScrollToActive()
     })
+    return () => {
+      if (scrollRetry.current) clearTimeout(scrollRetry.current)
+      if (layoutFrame.current != null) cancelAnimationFrame(layoutFrame.current)
+      cancelAnimationFrame(frame)
+      scrollCancelRef.current?.()
+    }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lyricLines])
+  }, [lyricLines, viewportHeight])
 
   useEffect(() => {
-    if (line < 0) return
+    if (delayScrollTimeout.current) clearTimeout(delayScrollTimeout.current)
+    if (scrollRetry.current) clearTimeout(scrollRetry.current)
+    scrollRetry.current = null
     lineRef.current.prevLine = lineRef.current.line
     lineRef.current.line = line
     if (!flatListRef.current || isPauseScrollRef.current) return
 
-    if (line - lineRef.current.prevLine != 1) {
+    if (line < 0) {
+      scrollCancelRef.current?.()
+      flatListRef.current.scrollToOffset({ offset: 0, animated: false })
+      return
+    }
+    if (isSpatial || !playerState.isPlay || line - lineRef.current.prevLine != 1) {
       handleScrollToActive()
       return
     }
@@ -226,7 +304,7 @@ export default () => {
       handleScrollToActive()
     }, 600)
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [line])
+  }, [line, lyricLines])
 
   useEffect(() => {
     requestAnimationFrame(() => {
@@ -237,9 +315,13 @@ export default () => {
   }, [isShowLyricProgressSetting])
 
   const handleScrollToIndexFailed: FlatListType['onScrollToIndexFailed'] = (info) => {
-    void wait().then(() => {
-      handleScrollToActive(info.index)
-    })
+    // Bring unmeasured rows into the window, then retry centering once.
+    if (scrollRetry.current != null || info.index !== lineRef.current.line) return
+    flatListRef.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: false })
+    scrollRetry.current = setTimeout(() => {
+      if (!isPauseScrollRef.current && info.index === lineRef.current.line) handleScrollToActive(info.index)
+      scrollRetry.current = null
+    }, 100)
   }
 
   const handleLineLayout = useCallback<LineProps['onLayout']>((lineNum, height) => {
@@ -254,19 +336,36 @@ export default () => {
 
   const handlePlayLine = useCallback((time: number) => {
     playLineRef.current?.setVisible(false)
-    global.app_event.setProgress(time)
+    isPauseScrollRef.current = false
+    global.app_event.setProgress(Math.max(0, time))
   }, [])
 
   const renderItem: FlatListType['renderItem'] = ({ item, index }) => {
     return (
-      <LrcLine line={item} lineNum={index} activeLine={line} onLayout={handleLineLayout} />
+      <LrcLine line={item} lineNum={index} active={index === line} words={words[index]} onSeek={handlePlayLine} onLayout={handleLineLayout} />
     )
   }
   const getkey: FlatListType['keyExtractor'] = (item, index) => `${index}${item.text}`
 
-  const spaceComponent = useMemo(() => (
-    <View style={styles.space} onLayout={handleSpaceLayout}></View>
-  ), [handleSpaceLayout])
+  // Percentage top padding measures the width. On a wide XR panel it can
+  // push the first (or only) lyric completely below the visible viewport.
+  const spaceComponent = useMemo(() => single ? null : (
+    <View style={isSpatial ? { height: viewportHeight / 2 } : styles.space} onLayout={handleSpaceLayout} />
+  ), [single, viewportHeight, handleSpaceLayout])
+  const measureViewport = useCallback(({ nativeEvent }: LayoutChangeEvent) => {
+    setViewportHeight(nativeEvent.layout.height)
+  }, [])
+  // The list can report an initial scroll before the native header and rows
+  // have been measured. The first pause could then leave the active line near
+  // the bottom until the next lyric callback. Re-align after the layout pass.
+  const alignMeasuredRows = () => {
+    if (!viewportHeight || single) return
+    if (layoutFrame.current != null) cancelAnimationFrame(layoutFrame.current)
+    layoutFrame.current = requestAnimationFrame(() => {
+      layoutFrame.current = null
+      if (!isPauseScrollRef.current) handleScrollToActive()
+    })
+  }
 
   return (
     <>
@@ -275,10 +374,13 @@ export default () => {
         renderItem={renderItem}
         keyExtractor={getkey}
         style={styles.container}
+        onLayout={isSpatial ? measureViewport : undefined}
+        onContentSizeChange={isSpatial ? alignMeasuredRows : undefined}
+        contentContainerStyle={single ? styles.single : undefined}
         ref={flatListRef}
         showsVerticalScrollIndicator={false}
         ListHeaderComponent={spaceComponent}
-        ListFooterComponent={spaceComponent}
+        ListFooterComponent={isSpatial && !single ? <View style={{ height: viewportHeight / 2 }} /> : spaceComponent}
         onScrollBeginDrag={handleScrollBeginDrag}
         onScrollEndDrag={onScrollEndDrag}
         fadingEdgeLength={100}
@@ -286,10 +388,10 @@ export default () => {
         onScrollToIndexFailed={handleScrollToIndexFailed}
         onScroll={handleScroll}
       />
-      { isShowLyricProgressSetting ? <PlayLine ref={playLineRef} onPlayLine={handlePlayLine} /> : null }
+      { isShowLyricProgressSetting && !single ? <PlayLine ref={playLineRef} onPlayLine={handlePlayLine} centered={isSpatial} /> : null }
     </>
   )
-}
+})
 
 const styles = createStyle({
   container: {
@@ -301,10 +403,28 @@ const styles = createStyle({
   space: {
     paddingTop: '100%',
   },
+  single: {
+    flexGrow: 1,
+    justifyContent: 'center',
+  },
   line: {
     paddingTop: 10,
     paddingBottom: 10,
     // opacity: 0,
+  },
+  // Centre the whole marker in the measured row, inside the rounded press
+  // target. Percentage offsets and negative scaled margins clipped its tip.
+  markSlot: {
+    position: 'absolute',
+    left: 4,
+    top: 0,
+    bottom: 0,
+    justifyContent: 'center',
+  },
+  currentMark: {
+    width: 4,
+    height: 20,
+    borderRadius: 3,
   },
   lineText: {
     textAlign: 'center',

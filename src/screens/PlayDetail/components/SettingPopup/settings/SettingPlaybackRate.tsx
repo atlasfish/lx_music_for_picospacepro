@@ -1,3 +1,4 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { useState } from 'react'
 
 import { View } from 'react-native'
@@ -8,6 +9,8 @@ import Slider, { type SliderProps } from '@/components/common/Slider'
 import { updateSetting } from '@/core/common'
 import { useI18n } from '@/lang'
 import styles from './style'
+import SpatialSlider from './SpatialSlider'
+import { isSpatial } from '@/xr/platform'
 import { setPlaybackRate, updateMetaData } from '@/plugins/player'
 import { setPlaybackRate as setLyricPlaybackRate } from '@/core/lyric'
 import ButtonPrimary from '@/components/common/ButtonPrimary'
@@ -19,22 +22,23 @@ const MAX_VALUE = 200
 
 export default () => {
   const theme = useTheme()
-  const playbackRate = Math.trunc(useSettingValue('player.playbackRate') * 100)
+  const playbackRate = Math.round(useSettingValue('player.playbackRate') * 100)
   const [sliderSize, setSliderSize] = useState(playbackRate)
   const [isSliding, setSliding] = useState(false)
   const t = useI18n()
 
   const handleSlidingStart: SliderProps['onSlidingStart'] = value => {
+    setSliderSize(value)
     setSliding(true)
   }
   const handleValueChange: SliderProps['onValueChange'] = value => {
-    value = Math.trunc(value)
+    value = Math.round(value)
     setSliderSize(value)
     void setPlaybackRate(parseFloat((value / 100).toFixed(2)))
   }
   const handleSlidingComplete: SliderProps['onSlidingComplete'] = value => {
     setSliding(false)
-    value = Math.trunc(value)
+    value = Math.round(value)
     const rate = value / 100
     void setLyricPlaybackRate(rate)
     void updateMetaData(playerState.musicInfo, playerState.isPlay, true) // 更新通知栏的播放速率
@@ -49,6 +53,13 @@ export default () => {
       void setLyricPlaybackRate(1)
     })
     updateSetting({ 'player.playbackRate': 1 })
+  }
+
+  if (isSpatial) {
+    const current = isSliding ? sliderSize : playbackRate
+    return <SpatialSlider label={t('play_detail_setting_playback_rate')} value={playbackRate}
+      display={(current / 100).toFixed(2) + '×'} min={MIN_VALUE} max={MAX_VALUE} step={1} reset={handleReset} resetValue={100}
+      onStart={handleSlidingStart} onPreview={handleValueChange} onCommit={handleSlidingComplete} />
   }
 
   return (

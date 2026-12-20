@@ -1,3 +1,4 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { memo, useCallback, useEffect, useRef } from 'react'
 import { View, TouchableOpacity } from 'react-native'
 import Text from '@/components/common/Text'
@@ -7,6 +8,8 @@ import { getExternalStoragePaths, stat } from '@/utils/fs'
 import { useTheme } from '@/store/theme/hook'
 import { scaleSizeH } from '@/utils/pixelRatio'
 import { useStatusbarHeight } from '@/store/common/hook'
+import { isSpatial } from '@/xr/platform'
+import { useI18n } from '@/lang'
 import NewFolderModal, { type NewFolderType } from './NewFolderModal'
 import OpenStorageModal, { type OpenDirModalType } from './OpenStorageModal'
 import type { PathItem } from './ListItem'
@@ -24,6 +27,7 @@ export default memo(({
   onOpenDir: (dir: string) => Promise<PathItem[]>
 }) => {
   const theme = useTheme()
+  const t = useI18n()
   const newFolderTypeRef = useRef<NewFolderType>(null)
   const openDirModalTypeRef = useRef<OpenDirModalType>(null)
   const storagePathsRef = useRef<string[]>([])
@@ -61,22 +65,22 @@ export default memo(({
     <>
       <View style={{
         ...styles.header,
-        height: scaleSizeH(50) + statusBarHeight,
-        paddingTop: statusBarHeight,
+        height: isSpatial ? 84 : scaleSizeH(50) + statusBarHeight,
+        paddingTop: isSpatial ? 0 : statusBarHeight,
         backgroundColor: theme['c-content-background'],
       }} onStartShouldSetResponder={() => true}>
         <View style={styles.titleContent}>
           <Text color={theme['c-primary-font']} numberOfLines={1}>{title}</Text>
-          <Text style={styles.subTitle} color={theme['c-primary-font']} size={13} numberOfLines={1}>{path}</Text>
+          <Text style={styles.subTitle} color={theme[isSpatial ? 'c-font-label' : 'c-primary-font']} size={isSpatial ? 15 : 13} numberOfLines={1} ellipsizeMode="middle">{path}</Text>
         </View>
         <View style={styles.actions}>
-          <TouchableOpacity style={styles.actionBtn} onPress={openStorage}>
+          <TouchableOpacity style={styles.actionBtn} onPress={openStorage} accessibilityLabel={t('open_storage_select_path')}>
             <Icon name="sd-card" color={theme['c-primary-font']} size={22} />
           </TouchableOpacity>
-          <TouchableOpacity style={styles.actionBtn} onPress={handleShowNewFolderModal}>
+          <TouchableOpacity style={styles.actionBtn} onPress={handleShowNewFolderModal} accessibilityLabel={t('create_new_folder')}>
             <Icon name="add_folder" color={theme['c-primary-font']} size={22} />
           </TouchableOpacity>
-          <TouchableOpacity style={styles.actionBtn} onPress={refresh}>
+          <TouchableOpacity style={styles.actionBtn} onPress={refresh} accessibilityLabel={t('xr_refresh')}>
             <Icon name="available_updates" color={theme['c-primary-font']} size={22} />
           </TouchableOpacity>
         </View>

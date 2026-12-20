@@ -1,12 +1,13 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { addListMusics, getListMusics, removeListMusics, removeUserList, setFetchingListStatus, updateListMusics } from '@/core/list'
-import { confirmDialog, handleReadFile, handleSaveFile, showImportTip, toast } from '@/utils/tools'
+import { confirmDialog, toast } from '@/utils/tools'
 import syncSourceList from '@/core/syncSourceList'
 import { log } from '@/utils/log'
-import { filterFileName, filterMusicList, formatPlayTime2, toNewMusicInfo } from '@/utils'
-import { handleImportListPart } from '@/screens/Home/Views/Setting/settings/Backup/actions'
+import { formatPlayTime2 } from '@/utils'
+import { handleImportList, handleExportList } from '@/screens/Home/Views/Setting/settings/Backup/actions'
 import { readMetadata, scanAudioFiles, type MusicMetadataFull } from '@/utils/localMediaMetadata'
 import settingState from '@/store/setting/state'
-import BackgroundTimer from 'react-native-background-timer'
+import listState from '@/store/list/state'
 import { type FileType } from '@/utils/fs'
 
 export const handleRemove = (listInfo: LX.List.UserListInfo) => {
@@ -19,63 +20,12 @@ export const handleRemove = (listInfo: LX.List.UserListInfo) => {
   })
 }
 
-const readListData = async(path: string) => {
-  let configData: any
-  try {
-    configData = await handleReadFile(path)
-  } catch (error: any) {
-    log.error(error.stack)
-    throw error
-  }
-  let listData: LX.ConfigFile.MyListInfoPart['data']
-  switch (configData.type) {
-    case 'playListPart':
-      listData = configData.data
-      listData.list = filterMusicList(listData.list.map(m => toNewMusicInfo(m)))
-      break
-    case 'playListPart_v2':
-      listData = configData.data
-      break
-    default:
-      showImportTip(configData.type as string)
-      return null
-  }
-  return listData
-}
-
 export const handleImport = (path: string, position: number) => {
-  toast(global.i18n.t('setting_backup_part_import_list_tip_unzip'))
-  void readListData(path).then(async listData => {
-    if (listData == null) return
-    void handleImportListPart(listData, position)
-  }).catch((err) => {
-    log.error(err)
-    toast(global.i18n.t('setting_backup_part_import_list_tip_error'))
-  })
+  handleImportList(path, undefined, position)
 }
 
-const exportList = async(listInfo: LX.List.MyListInfo, path: string) => {
-  const data = JSON.parse(JSON.stringify({
-    type: 'playListPart_v2',
-    data: {
-      ...listInfo,
-      list: await getListMusics(listInfo.id),
-    },
-  }))
-  try {
-    await handleSaveFile(`${path}/lx_list_part_${filterFileName(listInfo.name)}.lxmc`, data)
-  } catch (error: any) {
-    log.error(error.stack)
-  }
-}
 export const handleExport = (listInfo: LX.List.MyListInfo, path: string) => {
-  toast(global.i18n.t('setting_backup_part_export_list_tip_zip'))
-  exportList(listInfo, path).then(() => {
-    toast(global.i18n.t('setting_backup_part_export_list_tip_success'))
-  }).catch((err: any) => {
-    log.error(err.message)
-    toast(global.i18n.t('setting_backup_part_export_list_tip_failed') + ': ' + (err.message as string))
-  })
+  handleExportList(path, listInfo)
 }
 
 export const handleSync = (listInfo: LX.List.UserListInfo) => {
@@ -125,82 +75,58 @@ export const buildLocalMusicInfo = (filePath: string, metadata: MusicMetadataFul
     },
   }
 }
-const createLocalMusicInfos = async(filePaths: string[], errorPath: string[]): Promise<LX.Music.MusicInfoLocal[]> => {
-  const list: LX.Music.MusicInfoLocal[] = []
-  filePaths = [...filePaths]
-  while (filePaths.length) {
-    const tasks = [
-      filePaths.shift(),
-      filePaths.shift(),
-      filePaths.shift(),
-      filePaths.shift(),
-      filePaths.shift(),
-    ].filter(Boolean) as string[]
-
-    await Promise.all(tasks.map(async path => readMetadata(path).then(info => ([path, info] as const)))).then((res) => {
-      for (const [path, info] of res) {
-        if (!info) {
-          errorPath.push(path)
-          continue
-        }
-        list.push(buildLocalMusicInfo(path, info))
+const updateLocalMusicMetadata = async(listId: string, placeholders: LX.Music.MusicInfoLocal[]) => {
+  const updates: Array<{ id: string, musicInfo: LX.Music.MusicInfoLocal }> = []
+  const failed = new Set<LX.Music.MusicInfo>()
+  for (let index = 0; index < placeholders.length; index += 5) {
+    const batch = placeholders.slice(index, index + 5)
+    const results = await Promise.allSettled(batch.map(async music => readMetadata(music.meta.filePath)))
+    for (const [i, result] of results.entries()) {
+      const music = batch[i]
+      if (result.status === 'fulfilled' && result.value) {
+        updates.push({ id: listId, musicInfo: buildLocalMusicInfo(music.meta.filePath, result.value) })
+      } else {
+        failed.add(music)
+        if (result.status === 'rejected') log.warn('Read local music metadata failed:', music.meta.filePath.split('/').at(-1), result.reason)
       }
-    })
-  }
-  return list
-}
-
-const createThrottleAddMusics = (add: (listId: string, musicInfos: LX.Music.MusicInfoLocal[]) => Promise<void>, remove: (listId: string, errorPath: string[]) => Promise<void>, listId: string) => {
-  let timer: number | null = null
-  let _musicInfos: LX.Music.MusicInfoLocal[] = []
-  let _errorPath: string[] = []
-  return (musicInfos: LX.Music.MusicInfoLocal[], errorPath?: string[]) => {
-    if (musicInfos.length) _musicInfos = [..._musicInfos, ...musicInfos]
-    if (errorPath) _errorPath = [..._errorPath, ...errorPath]
-    if (timer) return
-    timer = BackgroundTimer.setTimeout(async() => {
-      timer = null
-      let musicInfos = _musicInfos
-      _musicInfos = []
-      let errorPath = _errorPath
-      _errorPath = []
-      if (musicInfos.length) await add(listId, musicInfos)
-      if (errorPath.length) await remove(listId, errorPath)
-    }, 1000)
-  }
-}
-
-const handleUpdateMusics = async(filePaths: string[],
-  throttleUpdateMusics: (musicInfos: LX.Music.MusicInfoLocal[], errorPath?: string[]) => void, index: number = -1, total: number = 0, errorPath: string[] = []) => {
-  // console.log(index + 1, index + 201)
-  if (!total) total = filePaths.length
-  const paths = filePaths.slice(index + 1, index + 11)
-  const musicInfos = await createLocalMusicInfos(paths, errorPath)
-  if (musicInfos.length) throttleUpdateMusics(musicInfos)
-  index += 10
-  if (filePaths.length - 1 > index) await handleUpdateMusics(filePaths, throttleUpdateMusics, index, total, errorPath)
-  else {
-    if (errorPath.length) {
-      log.warn('Parse metadata failed:\n' + errorPath.map(p => p.split('/').at(-1)).join('\n'))
-      toast(global.i18n.t('list_select_local_file_result_failed_tip', { total, success: total - errorPath.length, failed: errorPath.length }), 'long')
-    } else {
-      toast(global.i18n.t('list_select_local_file_result_tip', { total }), 'long')
     }
-    throttleUpdateMusics([], errorPath)
+  }
+  if (updates.length) await updateListMusics(updates)
+  const total = placeholders.length
+  if (failed.size) {
+    const current = await getListMusics(listId)
+    // The list retains inserted object references and skips IDs it already contains.
+    const failedNewIds = current.filter(music => failed.has(music)).map(music => music.id)
+    if (failedNewIds.length) await removeListMusics(listId, failedNewIds)
+    log.warn('Parse metadata failed:\n' + Array.from(failed, music => music.id.split('/').at(-1)).join('\n'))
+    toast(global.i18n.t('list_select_local_file_result_failed_tip', { total, success: total - failed.size, failed: failed.size }), 'long')
+  } else {
+    toast(global.i18n.t('list_select_local_file_result_tip', { total }), 'long')
   }
 }
+
 export const handleImportMediaFile = async(listInfo: LX.List.MyListInfo, path: string) => {
-  setFetchingListStatus(listInfo.id, true)
-  const files = await scanAudioFiles(path)
-  if (files.length) {
-    const throttleUpdateMusics = createThrottleAddMusics(async(listId, musicInfos) => {
-      return updateListMusics(musicInfos.map(info => ({ id: listId, musicInfo: info })))
-    }, async(listId, errorPath) => {
-      return removeListMusics(listId, errorPath)
-    }, listInfo.id)
-    await addListMusics(listInfo.id, files.map(buildLocalMusicInfoByFilePath), settingState.setting['list.addMusicLocationType'])
-    toast(global.i18n.t('list_select_local_file_temp_add_tip', { total: files.length }), 'long')
-    await handleUpdateMusics(files.map(f => f.path), throttleUpdateMusics)
-  } else toast(global.i18n.t('list_select_local_file_empty_tip'), 'long')
-  setFetchingListStatus(listInfo.id, false)
+  const { id } = listInfo
+  if (!path || listState.fetchingListStatus[id]) return
+
+  setFetchingListStatus(id, true)
+  try {
+    const placeholders = new Map<string, LX.Music.MusicInfoLocal>()
+    for (const file of await scanAudioFiles(path)) {
+      if (!placeholders.has(file.path)) placeholders.set(file.path, buildLocalMusicInfoByFilePath(file))
+    }
+    if (!placeholders.size) {
+      toast(global.i18n.t('list_select_local_file_empty_tip'), 'long')
+      return
+    }
+    const musicInfos = Array.from(placeholders.values())
+    await addListMusics(id, musicInfos, settingState.setting['list.addMusicLocationType'])
+    toast(global.i18n.t('list_select_local_file_temp_add_tip', { total: musicInfos.length }), 'long')
+    await updateLocalMusicMetadata(id, musicInfos)
+  } catch (err) {
+    log.error('Import local music failed:', err)
+    toast(global.i18n.t('list_import_tip__failed'), 'long')
+  } finally {
+    setFetchingListStatus(id, false)
+  }
 }

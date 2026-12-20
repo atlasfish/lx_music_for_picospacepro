@@ -1,4 +1,6 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { useRef, useImperativeHandle, forwardRef, useState } from 'react'
+import { isSpatial } from '@/xr/platform'
 import { useI18n } from '@/lang'
 import Menu, { type Menus, type MenuType, type Position } from '@/components/common/Menu'
 import { LIST_IDS } from '@/config/constant'
@@ -52,7 +54,7 @@ export default forwardRef<ListMenuType, ListMenuProps>(({
   const menuRef = useRef<MenuType>(null)
   const selectInfoRef = useRef<SelectInfo>(initSelectInfo as SelectInfo)
   const [menus, setMenus] = useState<Menus>([])
-  const [visible, setVisible] = useState(false)
+  const [visible, setVisible] = useState(isSpatial)
 
   useImperativeHandle(ref, () => ({
     show(selectInfo, position) {

@@ -1,4 +1,8 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { useEffect, useRef } from 'react'
+import { View } from 'react-native'
+import { isSpatial } from '@/xr/platform'
+import { useSettingValue } from '@/store/setting/hook'
 import settingState from '@/store/setting/state'
 import MusicList from './MusicList'
 import MyList from './MyList'
@@ -13,6 +17,7 @@ const MAX_WIDTH = scaleSizeW(400)
 export default () => {
   const drawer = useRef<DrawerLayoutFixedType>(null)
   const theme = useTheme()
+  const right = useSettingValue('common.drawerLayoutPosition') === 'right'
   // const [width, setWidth] = useState(0)
 
   useEffect(() => {
@@ -50,6 +55,16 @@ export default () => {
   }, [])
 
   const navigationView = () => <MyList />
+
+  if (isSpatial) {
+    return (
+      <View style={{ flex: 1, flexDirection: right ? 'row-reverse' : 'row', paddingHorizontal: 16, paddingVertical: 4, gap: 18 }}>
+        <View style={{ width: '29%', marginVertical: 12, gap: 10 }}><MyList /></View>
+        <View style={{ width: 1, marginVertical: 12, backgroundColor: theme['c-border-background'] }} />
+        <MusicList />
+      </View>
+    )
+  }
   // console.log('render drawer content')
 
   return (

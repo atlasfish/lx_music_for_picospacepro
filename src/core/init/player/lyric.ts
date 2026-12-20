@@ -1,4 +1,6 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { init as initLyricPlayer, toggleTranslation, toggleRoma, play, pause, stop, setLyric, setPlaybackRate } from '@/core/lyric'
+import { setGlobalOffset } from '@/plugins/lyric'
 import { updateSetting } from '@/core/common'
 import { onDesktopLyricPositionChange, showDesktopLyric, onLyricLinePlay, showRemoteLyric } from '@/core/desktopLyric'
 import playerState from '@/store/player/state'
@@ -24,6 +26,11 @@ const updateRemoteLyric = async(lrc?: string) => {
 
 export default async(setting: LX.AppSetting) => {
   await initLyricPlayer()
+  setGlobalOffset(setting['playDetail.lyricOffset'] ?? 0)
+  global.state_event.on('configUpdated', (keys, changes) => {
+    if (!keys.includes('playDetail.lyricOffset')) return
+    setGlobalOffset(changes['playDetail.lyricOffset'] ?? 0, playerState.progress.nowPlayTime * 1000)
+  })
   await Promise.all([
     setPlaybackRate(setting['player.playbackRate']),
     toggleTranslation(setting['player.isShowLyricTranslation']),

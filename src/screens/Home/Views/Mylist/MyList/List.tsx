@@ -1,3 +1,4 @@
+// Modified by atlasfish for LX Music XR on PICO OS 6. See NOTICE.
 import { memo, useEffect, useRef } from 'react'
 import { View, TouchableOpacity, FlatList, type NativeScrollEvent, type NativeSyntheticEvent, type FlatListProps } from 'react-native'
 
@@ -13,10 +14,12 @@ import Text from '@/components/common/Text'
 import { type Position } from './ListMenu'
 import { scaleSizeH } from '@/utils/pixelRatio'
 import Loading from '@/components/common/Loading'
+import { isSpatial } from '@/xr/platform'
+import { useI18n } from '@/lang'
 
 type FlatListType = FlatListProps<LX.List.MyListInfo>
 
-const ITEM_HEIGHT = scaleSizeH(40)
+const ITEM_HEIGHT = isSpatial ? 72 : scaleSizeH(40)
 
 const ListItem = memo(({ item, index, activeId, onPress, onShowMenu }: {
   onPress: (item: LX.List.MyListInfo) => void
@@ -26,6 +29,7 @@ const ListItem = memo(({ item, index, activeId, onPress, onShowMenu }: {
   onShowMenu: (item: LX.List.MyListInfo, index: number, position: { x: number, y: number, w: number, h: number }) => void
 }) => {
   const theme = useTheme()
+  const t = useI18n()
   const moreButtonRef = useRef<TouchableOpacity>(null)
   const fetching = useListFetching(item.id)
 
@@ -45,18 +49,19 @@ const ListItem = memo(({ item, index, activeId, onPress, onShowMenu }: {
   }
 
   return (
-    <View style={{ ...styles.listItem, height: ITEM_HEIGHT }}>
+    <View style={[styles.listItem, { height: ITEM_HEIGHT }, isSpatial && { borderRadius: 20, backgroundColor: active ? theme['c-button-background-selected'] : 'transparent' }]}>
       {
         active
           ? <Icon style={styles.listActiveIcon} name="chevron-right" size={12} color={theme['c-primary-font']} />
           : null
       }
       { fetching ? <Loading color={active ? theme['c-primary-font'] : theme['c-font']} style={styles.loading} /> : null }
-      <TouchableOpacity style={styles.listName} onPress={handlePress}>
-        <Text numberOfLines={1} color={active ? theme['c-primary-font'] : theme['c-font']}>{item.name}</Text>
+      <TouchableOpacity style={styles.listName} onPress={handlePress} accessibilityRole="button" accessibilityState={{ selected: active }}>
+        <Text size={isSpatial ? 16 : 15} numberOfLines={1} color={active ? theme['c-primary-font'] : theme['c-font']}>{item.name}</Text>
       </TouchableOpacity>
-      <TouchableOpacity onPress={handleShowMenu} ref={moreButtonRef} style={styles.listMoreBtn}>
-        <Icon name="dots-vertical" color={theme['c-350']} size={12} />
+      <TouchableOpacity onPress={handleShowMenu} ref={moreButtonRef} style={[styles.listMoreBtn, isSpatial && { width: 60 }]}
+        accessibilityRole="button" accessibilityLabel={t('xr_more') + ' · ' + item.name}>
+        <Icon name="dots-vertical" color={theme[isSpatial ? 'c-font' : 'c-350']} size={12} rawSize={isSpatial ? 22 : undefined} />
       </TouchableOpacity>
     </View>
   )
@@ -79,7 +84,7 @@ export default ({ onShowMenu }: {
 
   const handleToggleList = (item: LX.List.MyListInfo) => {
     // setVisiblePanel(false)
-    global.app_event.changeLoveListVisible(false)
+    if (!isSpatial) global.app_event.changeLoveListVisible(false)
     requestAnimationFrame(() => {
       setActiveList(item.id)
     })
@@ -119,7 +124,7 @@ export default ({ onShowMenu }: {
     <FlatList
       ref={flatListRef}
       onScroll={handleScroll}
-      style={styles.container}
+      style={isSpatial ? { flex: 1 } : styles.container}
       data={allList}
       maxToRenderPerBatch={9}
       // updateCellsBatchingPeriod={80}
