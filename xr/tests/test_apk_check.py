@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from zipfile import ZipFile
 
-from apk_check import SCENE_FILES, check_apk
+from apk_check import SCENE_FILES, DEPTH_MODEL, check_apk
 
 
 BUNDLE = "assets/index.android.bundle"
@@ -59,6 +59,16 @@ class ApkCheckTest(unittest.TestCase):
         contents = self.apk.read_bytes()
         self.assertEqual(result["bytes"], len(contents))
         self.assertEqual(result["sha256"], hashlib.sha256(contents).hexdigest())
+
+    def test_detects_missing_or_extra_focus_assets(self):
+        self.write_fixture()
+        self.assertIn(f"Missing or empty entry: {DEPTH_MODEL}", check_apk(self.apk, True)["issues"])
+        self.entries[DEPTH_MODEL] = b"not the model"
+        self.entries["assets/depth/private-example.jpg"] = b"fixture"
+        self.write_fixture()
+        issues = check_apk(self.apk)["issues"]
+        self.assertIn("Depth model hash mismatch", issues)
+        self.assertIn("Unexpected depth asset", issues)
 
     def test_rejects_each_probe_marker_in_either_encoding(self):
         markers = (

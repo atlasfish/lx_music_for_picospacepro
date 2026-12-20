@@ -43,26 +43,43 @@ try {
         throw "Build failed. See $log"
     }
     Get-Content $log -Tail 2
-    foreach ($kind in $kinds) {
-        $pkg = if ($kind -eq 'lab') { 'cn.toside.music.mobile.xr.lab' } else { 'cn.toside.music.mobile.xr' }
+    $checks = @($kinds)
+    if ($WithFirstRun) { $checks += 'firstRun' }
+    foreach ($kind in $checks) {
+        $pkg = switch ($kind) {
+            lab { 'cn.toside.music.mobile.xr.lab' }
+            firstRun { "cn.toside.music.mobile.xr.firstuse.r$scope" }
+            default { 'cn.toside.music.mobile.xr' }
+        }
         $dir = Join-Path $repo "android/app/build/outputs/apk/$kind"
         $meta = Get-Content -LiteralPath "$dir/output-metadata.json" -Raw | ConvertFrom-Json
         if ($meta.applicationId -ne $pkg -or $meta.elements.Count -ne 1) {throw "Unexpected $kind metadata"}
         $apk = (Resolve-Path -LiteralPath "$dir/$($meta.elements[0].outputFile)").Path
         $info = & aapt dump badging $apk | Out-String
-        if ($LASTEXITCODE -or !$info.Contains("package: name='$pkg'") -or !$info.Contains("native-code: 'arm64-v8a'")) {
-            throw "Unexpected $kind package or ABI"
+        $version = $meta.elements[0].versionCode
+        if ($LASTEXITCODE -or !$version -or !$info.Contains("package: name='$pkg' versionCode='$version'") -or !$info.Contains("native-code: 'arm64-v8a'")) {
+            throw "Unexpected $kind package, version or ABI"
         }
         & apksigner verify $apk
         if ($LASTEXITCODE) { throw "Signature check failed for $kind" }
         $zip = [IO.Compression.ZipFile]::OpenRead($apk)
         try {
-            foreach ($file in 'assets/index.android.bundle','assets/space/seat.rail','assets/room-colors.json','assets/listening/coast.ogg') {
-                if (!$zip.GetEntry($file)) { throw "Missing asset $file" }
+            foreach ($file in 'assets/index.android.bundle','assets/space/seat.rail','assets/room-colors.json','assets/listening/coast.ogg',
+                     'lib/arm64-v8a/libonnxruntime.so','lib/arm64-v8a/libonnxruntime4j_jni.so',
+                     'assets/licenses/ONNX-Runtime-LICENSE.txt','assets/licenses/ONNX-Runtime-ThirdPartyNotices.txt') {
+                if (!$zip.GetEntry($file).Length) { throw "Missing or empty asset $file" }
             }
+            $models = @($zip.Entries | Where-Object { $_.FullName.StartsWith('assets/depth/') })
+            if ($models.Count -ne 1 -or $models[0].FullName -cne 'assets/depth/cover-small-int8.onnx' -or
+                $models[0].CompressedLength -ne $models[0].Length) { throw 'Expected just the uncompressed cover model' }
+            $stream = $models[0].Open()
+            try { $actual = (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash }
+            finally { $stream.Dispose() }
+            $expected = (Get-FileHash -LiteralPath "$repo/xr/build/depth/model_quantized.onnx" -Algorithm SHA256).Hash
+            if ($actual -ne $expected) { throw 'Packaged model differs from verified weights' }
         } finally { $zip.Dispose() }
         $hash = (Get-FileHash -Algorithm SHA256 $apk).Hash
-        if ($Output) {
+        if ($Output -and $kind -ne 'firstRun') {
             $dest = if ($kind -eq 'lab') { Join-Path $Output Lab } else { $Output }
             New-Item -ItemType Directory -Force -Path $dest | Out-Null
             $name = "LX-Music-XR-v0.4-arm64-$kind.apk"
@@ -71,7 +88,7 @@ try {
             if ((Get-FileHash -Algorithm SHA256 $file).Hash -ne $hash) { throw 'APK copy mismatch' }
             "$hash  $name" | Set-Content -LiteralPath "$file.sha256" -Encoding ascii
         }
-        "$kind $pkg $($meta.elements[0].versionName) $hash"
+        "$kind $pkg $($meta.elements[0].versionName) Build $version $hash"
     }
 } finally {
     Pop-Location

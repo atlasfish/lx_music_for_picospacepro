@@ -134,8 +134,12 @@ android {
         targetSdkVersion rootProject.ext.targetSdkVersion
         // Give the XR update a new installer revision without changing LX's
         // upstream version and data migrations.
-        versionCode (verCode + 24)
+        versionCode (verCode + 27)
         versionName "${verName}-xr.4"
+    }
+
+    androidResources {
+        noCompress += "onnx"
     }
 
     splits {
@@ -234,6 +238,9 @@ android {
 }
 
 repositories {
+    mavenCentral {
+        content { includeModule "com.microsoft.onnxruntime", "onnxruntime-android" }
+    }
     exclusiveContent {
         forRepository { maven { url = uri('https://artifact.bytedance.com/repository/Volcengine') } }
         filter { includeGroupByRegex "com[.]pico[.]spatial.*" }
@@ -273,5 +280,7 @@ dependencies {
         implementation jscFlavor
     }
 }
+
+apply from: "cover-depth.gradle"
 
 apply from: file("../../node_modules/@react-native-community/cli-platform-android/native_modules.gradle"); applyNativeModulesAppBuildGradle(project)

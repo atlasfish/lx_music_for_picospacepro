@@ -1,6 +1,6 @@
 # LX Music XR 素材来源与署名
 
-下列路径相对于 `android/app/src/main/assets/`。本清单涵盖 XR 场景所用的外部模型、天空、车厢纹理和随包试听素材。用户导入的音乐与在线内容另行授权。
+除构建时生成的封面深度模型外，下列素材路径相对于 `android/app/src/main/assets/`。本清单涵盖 XR 场景所用的外部模型、天空、车厢纹理和随包试听素材。用户导入的音乐与在线内容另行授权。
 
 ## Sketchfab 模型
 
@@ -38,6 +38,12 @@
 [carriage.py](tools/carriage.py)、[interior.py](tools/interior.py) 与 [sunlight.py](tools/sunlight.py) 生成车厢、木地板、座椅、灯光查找表和轨边投影。[coast.py](tools/coast.py) 可以单独重建沿海村落、山脊、架线、路基和钢轨。执行 `python xr/tools/coast.py` 即可。
 
 [lightscapes.py](tools/lightscapes.py) 生成湖岸、光轨、星点和波环。[domes.py](tools/domes.py) 生成超空间天球。飞鸟和水波改由运行时网格生成，旧版静态鸟和独立水圈已移除。
+
+## 封面深度模型
+
+模型采用 Lihe Yang 等人发布的 [Depth Anything V2 Small](https://github.com/DepthAnything/Depth-Anything-V2#license) 和 [ONNX Community 的量化导出](https://huggingface.co/onnx-community/depth-anything-v2-small/tree/4472b7362082ad9968fee890ca0f1e5aca36b93d/onnx)。Small 权重采用 [Apache 2.0](../LICENSE)，其他规模权重的许可请查看上游。原始量化文件随构建复制到 APK 内的 `assets/depth/cover-small-int8.onnx`，SHA-256 为 `fcf51f1b230362b28690bb9d1809bf0431f29cad20534e3f589bd7285547f20d`。
+
+[ONNX Runtime Android 1.24.3](https://github.com/microsoft/onnxruntime/releases/tag/v1.24.3) 由 Microsoft 提供。随包保留 [MIT 许可](../android/app/src/main/assets/licenses/ONNX-Runtime-LICENSE.txt)及[第三方声明](../android/app/src/main/assets/licenses/ONNX-Runtime-ThirdPartyNotices.txt)。设备上处理的用户封面仍归各自权利人所有。
 
 ## 离线试听
 

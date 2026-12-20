@@ -24,3 +24,6 @@
   **[] $VALUES;
   public *;
 }
+
+# ONNX Runtime's native library resolves these Java classes and members by name.
+-keep class ai.onnxruntime.** { *; }

@@ -10,6 +10,8 @@ import zlib
 
 
 BUNDLE = "assets/index.android.bundle"
+DEPTH_MODEL = "assets/depth/cover-small-int8.onnx"
+DEPTH_SHA256 = "fcf51f1b230362b28690bb9d1809bf0431f29cad20534e3f589bd7285547f20d"
 CATALOG_EXIT_FAULT_MARKER = b"LX_CATALOG_EXIT_FAULTS"
 CATALOG_EXIT_FAULT_ASSET = "assets/" + CATALOG_EXIT_FAULT_MARKER.decode("ascii")
 AUDITION_TRACKS = ("coast.ogg", "egret.ogg", "orbit.ogg")
@@ -30,7 +32,7 @@ PROBE_MARKERS = (
 )
 
 
-def check_apk(path):
+def check_apk(path, require_depth=False):
     issues = []
     result = {"apk": str(path), "sha256": None, "bytes": None, "issues": issues}
     try:
@@ -41,14 +43,14 @@ def check_apk(path):
             result["sha256"] = digest.hexdigest()
             result["bytes"] = source.tell()
             with zipfile.ZipFile(source) as apk:
-                inspect_contents(apk, result)
+                inspect_contents(apk, result, require_depth)
     except (OSError, ValueError, RuntimeError, zipfile.BadZipFile, zlib.error) as error:
         issues.append(str(error))
     result["ok"] = not issues
     return result
 
 
-def inspect_contents(apk, result):
+def inspect_contents(apk, result, require_depth=False):
     issues = result["issues"]
     entries = {entry.filename: entry for entry in apk.infolist() if not entry.is_dir()}
     if len(entries) != sum(not entry.is_dir() for entry in apk.infolist()):
@@ -77,6 +79,23 @@ def inspect_contents(apk, result):
         *(f"assets/listening/{name}" for name in AUDITION_TRACKS),
         *(f"assets/space/{name}" for name in SCENE_FILES),
     ]
+    if require_depth or DEPTH_MODEL in entries:
+        required.extend([DEPTH_MODEL, "lib/arm64-v8a/libonnxruntime.so",
+                         "lib/arm64-v8a/libonnxruntime4j_jni.so",
+                         "assets/licenses/ONNX-Runtime-LICENSE.txt",
+                         "assets/licenses/ONNX-Runtime-ThirdPartyNotices.txt"])
+        if DEPTH_MODEL in entries:
+            if entries[DEPTH_MODEL].compress_type != zipfile.ZIP_STORED:
+                issues.append("Depth model must be stored uncompressed for openFd")
+            with apk.open(DEPTH_MODEL) as weights:
+                digest = hashlib.sha256()
+                for chunk in iter(lambda: weights.read(1024 * 1024), b""):
+                    digest.update(chunk)
+                result["depth_sha256"] = digest.hexdigest()
+                if result["depth_sha256"] != DEPTH_SHA256:
+                    issues.append("Depth model hash mismatch")
+        if any(name.startswith("assets/depth/") and name != DEPTH_MODEL for name in entries):
+            issues.append("Unexpected depth asset")
     result["required_entries"] = len(required)
     for name in required:
         if name not in entries or entries[name].file_size == 0:
@@ -118,7 +137,9 @@ def inspect_contents(apk, result):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("apk", type=Path)
-    result = check_apk(parser.parse_args().apk)
+    parser.add_argument("--require-depth", action="store_true", help="Verify the focus-cover model and native runtime")
+    args = parser.parse_args()
+    result = check_apk(args.apk, require_depth=args.require_depth)
     print(json.dumps(result, indent=2))
     return 0 if result["ok"] else 1
 

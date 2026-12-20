@@ -1,6 +1,6 @@
 # LX Music XR 回归清单
 
-本清单覆盖 Build 105 的预览构建。用独立测试设备或沙箱，以随包试听和临时歌单测试播放、导入、删除及同步。在线复测使用获授权的音源。记录 APK 的 SHA-256、Git 提交、设备型号、系统版本，以及每项操作和结果。
+本清单覆盖 Build 108 的预览构建。用独立测试设备或沙箱，以随包试听和临时歌单测试播放、导入、删除及同步。在线复测使用获授权的音源。记录 APK 的 SHA-256、Git 提交、设备型号、系统版本，以及每项操作和结果。
 
 ## 仓库内检查
 
@@ -10,7 +10,7 @@
 $previewDir = 'android/app/build/outputs/apk/preview'
 $metadata = Get-Content "$previewDir/output-metadata.json" -Raw | ConvertFrom-Json
 $apk = Join-Path $previewDir $metadata.elements[0].outputFile
-python -B xr/tests/apk_check.py $apk
+python -B xr/tests/apk_check.py --require-depth $apk
 python -B xr/tests/check_cabin.py $apk
 python -B xr/tests/check_route.py $apk
 
@@ -28,7 +28,17 @@ if (!$gradleCache) { $gradleCache = Join-Path $env:USERPROFILE '.gradle' }
 
 [Test-Motion.ps1](tests/Test-Motion.ps1) 使用 Gradle 构建已经下载的 Kotlin 编译器，运行 [DeckPlacementTest.kt](tests/DeckPlacementTest.kt)、[DeckPoseTest.kt](tests/DeckPoseTest.kt)、[DeckMotionTest.kt](tests/DeckMotionTest.kt) 等测试。它们覆盖锁定、编辑所有权、旋转轴、放置保存与恢复、落盘和避碰。[Test-Rhythm.ps1](tests/Test-Rhythm.ps1) 验证音频和场景计算，PATH 中有 FFmpeg 时还会检查随包音频。
 
-## Build 105 唱片柜与唱机
+## 焦点立体封面
+
+用 [DepthReliefTest.kt](tests/DepthReliefTest.kt) 和 [ReliefCacheTest.kt](tests/ReliefCacheTest.kt) 检查高度方向、峰值、边缘、无效输入、跨实例缓存、损坏回退及淘汰。两者已接入 Test-Motion.ps1。使用 [DepthEngineTest.kt](tests/DepthEngineTest.kt) 和相同版本的桌面 ONNX Runtime 可单独测量推理与网格生成耗时。
+
+- [ ] 打开唱机、翻柜和直接拖动，确认陈列和唱片中心维持平面。首次点选有图专辑后，先显示原图，再仅为焦点封面生成起伏。等待时点「…」应取消处理并保持平面。
+- [ ] 轻微左右侧移，确认近景与远景有视差，图片方向、边缘、底座抓取和音频播放不变。点「3D」切换为平面，点「2D」恢复立体。
+- [ ] 切到同一专辑另一首歌，观察封套不重复处理。放回、快速切换、换页和关闭窗口时不应闪现上一张的深度图。
+- [ ] 同图在窗口内再次点开，Lab 日志应出现 `cover depth source=memory`。关闭重开或重启进程后应出现 `source=disk`。未命中缓存时才出现 `source=model`。
+- [ ] 换图使原缓存失效。无封面时使用程序生成的平面封套。缓存不可写、损坏、第三方图片失效时，仍可浏览和播放。
+
+## 唱片柜与唱机
 
 运行 `./xr/tests/Build-CatalogLab.ps1 -Cabinet` 可生成独立、无网络权限的演示包。它向唱片柜提供 17 张虚构专辑，共 18 首曲目，只用于检查排版、选择和翻页。播放测试请切到「试听」使用真实的随包曲目。[演示曲库](tests/cabinet-fixture.js) · [唱片柜测试](tests/CabinetTest.kt)
 

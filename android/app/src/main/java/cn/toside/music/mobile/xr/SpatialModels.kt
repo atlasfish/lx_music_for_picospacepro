@@ -230,8 +230,8 @@ internal open class SpatialModels(val context: Context, view: SpatialViewContent
     }
 
     /** Remote artwork never blocks picking up a sleeve, changing page or playing. */
-    protected suspend fun loadCover(target: UnlitMaterial, uri: String) {
-        if (uri.isBlank() || closed) return
+    protected suspend fun loadCover(target: UnlitMaterial, uri: String): Bitmap? {
+        if (uri.isBlank() || closed) return null
         try {
             val bitmap = withTimeoutOrNull(8_000L) {
                 withContext(Dispatchers.IO) {
@@ -239,14 +239,17 @@ internal open class SpatialModels(val context: Context, view: SpatialViewContent
                     val result = context.imageLoader.execute(request) as? SuccessResult
                     (result?.drawable as? BitmapDrawable)?.bitmap
                 }
-            } ?: return
+            } ?: return null
             currentCoroutineContext().ensureActive()
-            if (!closed) bindArt(target, bitmap)
+            if (closed) return null
+            bindArt(target, bitmap)
+            return bitmap
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (error: Exception) {
             // Leave the titled sleeve in place, including when a file or permission vanished.
             Listening.log("cover unavailable ${error.javaClass.simpleName}")
+            return null
         }
     }
 

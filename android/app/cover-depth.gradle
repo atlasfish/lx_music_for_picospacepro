@@ -1,0 +1,115 @@
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.security.MessageDigest
+
+final class CoverDepthArtifact {
+    static void verify(File file, String expectedSha256) {
+        def digest = MessageDigest.getInstance("SHA-256")
+        file.withInputStream { stream ->
+            byte[] buffer = new byte[64 * 1024]
+            int count
+            while ((count = stream.read(buffer)) != -1) {
+                digest.update(buffer, 0, count)
+            }
+        }
+        String actual = digest.digest().encodeHex().toString()
+        if (actual != expectedSha256) {
+            throw new GradleException("SHA-256 mismatch for ${file}: expected ${expectedSha256}, got ${actual}")
+        }
+    }
+}
+
+abstract class PrepareCoverDepthModel extends DefaultTask {
+    @javax.inject.Inject
+    abstract FileSystemOperations getFileOps()
+
+    private static final String MODEL_URL = "https://huggingface.co/onnx-community/depth-anything-v2-small/resolve/4472b7362082ad9968fee890ca0f1e5aca36b93d/onnx/model_quantized.onnx"
+    private static final String MODEL_SHA256 = "fcf51f1b230362b28690bb9d1809bf0431f29cad20534e3f589bd7285547f20d"
+    private static final long MODEL_BYTES = 27258801L
+
+    @InputFiles
+    @PathSensitive(PathSensitivity.NONE)
+    abstract ConfigurableFileCollection getCachedModel()
+
+    @Input
+    abstract Property<Boolean> getOffline()
+
+    @OutputDirectory
+    abstract DirectoryProperty getOutputDirectory()
+
+    @TaskAction
+    void prepare() {
+        File model = cachedModel.singleFile
+        if (!model.isFile()) {
+            if (offline.get()) {
+                throw new GradleException("Cover depth model is missing in offline mode: ${model}")
+            }
+            downloadModel(model)
+        }
+        verifyModel(model)
+
+        // Own this generated output exclusively. Never expose the download
+        // cache or stray files left by older builds as APK assets.
+        fileOps.sync {
+            from(model) {
+                into("depth")
+                rename { "cover-small-int8.onnx" }
+            }
+            into(outputDirectory)
+        }
+    }
+
+    private static void verifyModel(File model) {
+        if (model.length() != MODEL_BYTES) {
+            throw new GradleException("Unexpected size for ${model}: expected ${MODEL_BYTES} bytes, got ${model.length()}")
+        }
+        CoverDepthArtifact.verify(model, MODEL_SHA256)
+    }
+
+    private static void downloadModel(File model) {
+        def target = model.toPath()
+        Files.createDirectories(target.parent)
+        def temporary = Files.createTempFile(target.parent, "cover-depth-", ".onnx")
+        try {
+            def connection = new URI(MODEL_URL).toURL().openConnection()
+            connection.connectTimeout = 15000
+            connection.readTimeout = 60000
+            connection.inputStream.withCloseable { stream ->
+                Files.copy(stream, temporary, StandardCopyOption.REPLACE_EXISTING)
+            }
+            verifyModel(temporary.toFile())
+            Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        } finally {
+            Files.deleteIfExists(temporary)
+        }
+    }
+}
+
+def depthCache = rootProject.layout.projectDirectory.dir("../xr/build/depth")
+def offlineBuild = gradle.startParameter.offline
+def localRuntime = depthCache.file("onnxruntime-android-1.24.3.aar").asFile
+
+dependencies {
+    if (offlineBuild && localRuntime.isFile()) {
+        CoverDepthArtifact.verify(localRuntime, "67397e4a970e75617f765d2015ceaf911917e1d822276cfb5792744e8085cbce")
+        implementation files(localRuntime)
+    } else {
+        implementation "com.microsoft.onnxruntime:onnxruntime-android:1.24.3"
+    }
+}
+
+def prepareCoverDepthModel = tasks.register("prepareCoverDepthModel", PrepareCoverDepthModel) {
+    group = "build setup"
+    description = "Prepares the pinned ONNX model for album-cover depth estimation."
+    cachedModel.from(depthCache.file("model_quantized.onnx"))
+    offline.set(offlineBuild)
+    outputDirectory.set(layout.buildDirectory.dir("generated/coverDepthAssets"))
+    outputs.upToDateWhen { task ->
+        def assets = task.outputDirectory.get()
+        assets.asFileTree.files == ([assets.file("depth/cover-small-int8.onnx").asFile] as Set)
+    }
+}
+
+androidComponents.onVariants(androidComponents.selector().all()) { variant ->
+    variant.sources.assets.addGeneratedSourceDirectory(prepareCoverDepthModel, { it.outputDirectory })
+}

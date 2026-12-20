@@ -31,3 +31,15 @@ The following models are licensed under [CC BY 4.0](https://creativecommons.org/
 The three listening tracks were synthesized for this preview. The generated covers
 have no separate open license declaration. The third-party asset licenses above
 apply to their respective assets only.
+
+## Album-cover depth estimation
+
+- [ONNX Runtime for Android 1.24.3](https://github.com/microsoft/onnxruntime/releases/tag/v1.24.3)
+  (`com.microsoft.onnxruntime:onnxruntime-android:1.24.3`) by Microsoft Corporation runs
+  depth inference on the device. See the [MIT license](ONNX-Runtime-LICENSE.txt) and
+  [third-party notices](ONNX-Runtime-ThirdPartyNotices.txt).
+- [Depth Anything V2 Small](https://github.com/DepthAnything/Depth-Anything-V2) by Lihe Yang
+  and coauthors is licensed under the [Apache License, Version 2.0](Apache-2.0.txt).
+  The [quantized ONNX export](https://huggingface.co/onnx-community/depth-anything-v2-small/tree/4472b7362082ad9968fee890ca0f1e5aca36b93d/onnx)
+  (`model_quantized.onnx`) from ONNX Community estimates relative depth for album-cover
+  relief.
