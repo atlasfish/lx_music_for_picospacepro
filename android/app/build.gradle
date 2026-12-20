@@ -134,7 +134,7 @@ android {
         targetSdkVersion rootProject.ext.targetSdkVersion
         // Give the XR update a new installer revision without changing LX's
         // upstream version and data migrations.
-        versionCode (verCode + 27)
+        versionCode (verCode + 28)
         versionName "${verName}-xr.4"
     }
 

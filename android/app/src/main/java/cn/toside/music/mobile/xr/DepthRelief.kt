@@ -3,13 +3,26 @@ package cn.toside.music.mobile.xr
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
+import kotlin.math.roundToInt
 
 /** Both arrays start at the top left of the artwork. Larger inverse depth is closer. */
 internal object DepthRelief {
     const val SIDE = 49
     const val HEIGHT = .0038f
 
-    fun surface(values: FloatArray, width: Int, height: Int): FloatArray? {
+    // Preserve the depth discontinuities BEFORE the old relief's two passes
+    // of smoothing. Both representations come from the same model run.
+    fun field(values: FloatArray): CoverField? {
+        val n=CoverField.SIDE
+        val detail=ByteArray(n*n)
+        val soft=surface(values,2*n,2*n,detail) ?: return null
+        return CoverField(forDisplay(soft),detail)
+    }
+
+    fun surface(values: FloatArray, width: Int, height: Int): FloatArray? =
+        surface(values,width,height,null)
+
+    private fun surface(values: FloatArray, width: Int, height: Int, detail: ByteArray?): FloatArray? {
         if (width < 2 || height < 2 || width.toLong()*height != values.size.toLong()) return null
         if (values.any { !it.isFinite() }) return null
 
@@ -21,6 +34,15 @@ internal object DepthRelief {
         val high = sorted[sorted.lastIndex-trim].toDouble()
         val range = high-low
         if (range <= maxOf(abs(low),abs(high))*1e-6) return null
+
+        if (detail!=null) {
+            fun depth(i: Int) = ((values[i]-low)/range).coerceIn(0.0,1.0)
+            for (y in 0 until height step 2) for (x in 0 until width step 2) {
+                val i=y*width+x
+                val sum=depth(i)+depth(i+1)+depth(i+width)+depth(i+width+1)
+                detail[(y/2)*CoverField.SIDE+x/2]=(sum*(255.0/4)).roundToInt().toByte()
+            }
+        }
 
         // A tent one grid interval wide on each side averages dense maps
         // and becomes bilinear interpolation for maps smaller than the mesh.

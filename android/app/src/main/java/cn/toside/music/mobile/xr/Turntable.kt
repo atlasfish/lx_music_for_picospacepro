@@ -23,6 +23,8 @@ import com.pico.spatial.core.ecs.event.SceneEvents
 import com.pico.spatial.core.ecs.resource.MeshModel
 import com.pico.spatial.core.ecs.resource.MeshResource
 import com.pico.spatial.core.ecs.resource.UnlitMaterial
+import com.pico.spatial.core.ecs.resource.BlendingMode
+import com.pico.spatial.core.ecs.resource.MaterialCullingMode
 import com.pico.spatial.core.math.EulerAngles
 import com.pico.spatial.core.math.Quat
 import com.pico.spatial.core.math.Vector2
@@ -36,8 +38,12 @@ import com.pico.spatial.ui.foundation.gesture.detectSpatialDragGesture
 import com.pico.spatial.ui.foundation.gesture.detectTapGestures
 import com.pico.spatial.ui.platform.containers.LocalSpatialNavigator
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
@@ -47,11 +53,13 @@ import kotlin.math.*
 
 private const val POSITION_KEY = "turntablePosition.v1"
 private const val PLACEMENT_KEY = "turntablePlacement.v2"
+private const val COVER_KEY = "jacketView.v1"
 private fun DeckPoint.vector() = Vector3(x,y,z)
 private fun Vector3.point() = DeckPoint(x,y,z)
 
 private class JacketSlide(val other: JacketPose, val inspecting: Boolean, var time: Float = 0f)
 internal enum class CoverMode { HIDDEN, WAITING, FLAT, RAISED, UNAVAILABLE }
+internal enum class CoverStyle(val label: String) { FLAT("2D"), SOFT("3D"), DEEP("3D+") }
 
 internal class Turntable(context: Context, val focus: (Song?) -> Unit) : SpatialModels(context) {
     // RoomMix has one process-wide deck input. A late pause or disposal from
@@ -90,9 +98,21 @@ internal class Turntable(context: Context, val focus: (Song?) -> Unit) : Spatial
     private var solver: CoverDepth?=null
     override val pacing=MeshUploadPacer()
     private var surface: CoverReliefFace?=null
-    private var queuedHeights: FloatArray?=null
-    var coverMode by mutableStateOf(CoverMode.HIDDEN)
+    private var queuedDisplay: CoverDisplay?=null
+    private var inspectedDisplay: CoverDisplay?=null
+    private var solving=false
+    private val uploads=CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
+    private var preparing: Job?=null
+    private var preference=CoverStyle.entries.firstOrNull { it.name==setting(COVER_KEY) } ?: CoverStyle.DEEP
+    var coverStyle by mutableStateOf(preference)
         private set
+    val canEnhance get()=surface?.supportsLayers==true
+    private var coverMode by mutableStateOf(CoverMode.HIDDEN)
+    // The PICO compositor must not replace a button's text or layout when a
+    // delayed texture becomes ready. Show the requested style from the tap.
+    val controlsMode by derivedStateOf {
+        if (coverMode==CoverMode.WAITING) CoverMode.RAISED else coverMode
+    }
     private val labelArt by lazy { ink(0xFFFFFF) }
     private lateinit var label: Entity
     private val frames = HashMap<Int,Entity>()
@@ -176,12 +196,24 @@ internal class Turntable(context: Context, val focus: (Song?) -> Unit) : Spatial
         swivel.pose.eulerAngles = EulerAngles(0f,motor.yaw,0f)
         hitBox(baseHit,Vector3(.466f,.132f,.355f))
         val sleeveMesh = own(MeshResource.createBox(Vector3(.197f,.197f,.009f),.003f))
-        val front = square(CoverReliefFace.SIZE)
+        val front = square(CoverSpace.SIZE)
         surface=try {
-            CoverReliefFace(pacing).also { it.build(::ownStream) }
+            CoverReliefFace(pacing,::bindFocusArt).also { it.build(::ownStream) }
         } catch (e: Exception) {
             Log.w("LXDeck","Using flat covers: ${e.javaClass.simpleName}")
             null
+        }
+        // One hidden two-layer stage for the whole cabinet. Keep the old
+        // mesh usable if this device cannot allocate the optional stage.
+        try {
+            surface?.buildLayers(group().also { it.enabled=false },ink(0xFFFFFF),
+                own(UnlitMaterial.create(BlendingMode.TRANSPARENT)).apply {
+                    setBaseColor(linearColor(0xFFFFFF))
+                    setCullingMode(MaterialCullingMode.NONE)
+                    setDepthWrite(false)
+                },::ownStream)
+        } catch (e: Exception) {
+            Log.w("LXDeck","Cannot attach layered cover: ${e.javaClass.simpleName}")
         }
         val border = ink(0xDCD6C8)
         label = ModelEntity(ring(.0052f,.041f,"record-label"),labelArt).place(0f,.0046f,0f)
@@ -198,7 +230,7 @@ internal class Turntable(context: Context, val focus: (Song?) -> Unit) : Spatial
             sleeves.add(jacket)
             jacket.enabled=false
             jacket.addChild(ModelEntity(sleeveMesh,border))
-            val flat=ModelEntity(front,art).place(0f,0f,CoverReliefFace.FRONT)
+            val flat=ModelEntity(front,art).place(0f,0f,CoverSpace.FRONT)
             jacket.addChild(flat)
             fronts.add(flat)
             try {
@@ -286,13 +318,17 @@ internal class Turntable(context: Context, val focus: (Song?) -> Unit) : Spatial
 
     private fun flatten(next: CoverMode) {
         solver?.cancel()
-        queuedHeights=null
+        solving=false
+        preparing?.cancel()
+        preparing=null
+        queuedDisplay=null
         surface?.hide()
         coverMode=next
     }
 
     private fun leaveFocus() {
         flatten(CoverMode.HIDDEN)
+        inspectedDisplay=null
         hover=-1
     }
 
@@ -304,26 +340,77 @@ internal class Turntable(context: Context, val focus: (Song?) -> Unit) : Spatial
             coverMode=CoverMode.UNAVAILABLE
             return
         }
+        if (solving || preparing?.isActive==true) return
+        val enhance=coverStyle==CoverStyle.DEEP && canEnhance
+        inspectedDisplay?.let {
+            if (!enhance || it.enhanced!=null) {
+                prepareFocusDepth(i,it)
+                return
+            }
+        }
         val engine=solver ?: CoverDepth(context).also { solver=it }
-        engine.request(bitmap) { heights ->
+        solving=true
+        engine.request(bitmap,enhance) { result ->
+            solving=false
             if (closed || !active || hover!=i || artwork[i]!==bitmap || busy || editing ||
                 loading || slides[i]!=null || coverMode!=CoverMode.WAITING) return@request
-            // Only the scene update runs GPU work. Keep the native hierarchy
-            // and Compose layout stable when asynchronous inference completes.
-            if (heights==null) coverMode=CoverMode.UNAVAILABLE else queuedHeights=heights
+            if (result==null) {
+                coverMode=CoverMode.UNAVAILABLE
+                return@request
+            }
+            inspectedDisplay=result
+            // A change to 3D+ while 3D is loading reuses the field from
+            // this run. Switching back only needs the original height map.
+            if (!enhance && coverStyle==CoverStyle.DEEP && canEnhance && result.enhanced==null) {
+                requestFocusDepth(i)
+            } else prepareFocusDepth(i,result)
         }
     }
 
-    private fun presentFocusDepth(heights: FloatArray) {
-        queuedHeights=null
+    private fun prepareFocusDepth(i: Int, result: CoverDisplay) {
+        val plane=surface ?: return
+        if (coverStyle!=CoverStyle.DEEP || result.enhanced==null) {
+            queuedDisplay=result
+            return
+        }
+        preparing=uploads.launch {
+            val ready=try {
+                plane.prepare(result.enhanced)
+                result
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (e: Exception) {
+                Log.w("LXDeck","Using original relief: ${e.javaClass.simpleName}")
+                CoverDisplay(result.field)
+            }
+            if (!closed && active && hover==i && inspectedDisplay===result && coverMode==CoverMode.WAITING) {
+                queuedDisplay=ready
+            }
+        }
+    }
+
+    private fun presentFocusDepth(result: CoverDisplay) {
+        queuedDisplay=null
         val showing=hover
         val plane=surface ?: return
         if (showing<0 || loading || busy || editing || slides[showing]!=null ||
             coverMode!=CoverMode.WAITING) return
+        val plus=result.enhanced
+        val before=System.nanoTime()
         try {
-            plane.show(showing,fronts[showing],heights)
+            if (coverStyle==CoverStyle.DEEP && plus!=null) {
+                try {
+                    plane.showLayers(fronts[showing],sleeveHits[showing],checkNotNull(jackets[showing]),plus)
+                } catch (e: Exception) {
+                    plane.hide()
+                    Log.w("LXDeck","Using original relief: ${e.javaClass.simpleName}")
+                    coverStyle=CoverStyle.SOFT
+                }
+            } else coverStyle=CoverStyle.SOFT
+            if (coverStyle==CoverStyle.SOFT) plane.show(showing,fronts[showing],result.field.soft)
             coverMode=CoverMode.RAISED
-            Listening.log("cover depth displayed slot=$showing")
+            Listening.log("cover depth displayed slot=$showing style=$coverStyle " +
+                "split=${coverStyle==CoverStyle.DEEP && plus?.subject!=null} uploadUs=${(System.nanoTime()-before)/1000}")
         } catch (e: Exception) {
             plane.hide()
             coverMode=CoverMode.UNAVAILABLE
@@ -331,16 +418,27 @@ internal class Turntable(context: Context, val focus: (Song?) -> Unit) : Spatial
         }
     }
 
-    fun toggleCoverDepth() {
-        if (closed || !active || hover<0 || editing || busy) return
-        when (coverMode) {
-            CoverMode.WAITING, CoverMode.RAISED -> flatten(CoverMode.FLAT)
-            CoverMode.FLAT -> {
-                coverMode=CoverMode.WAITING
-                requestFocusDepth(hover)
-            }
-            else -> Unit
+    fun chooseCover(style: CoverStyle) {
+        if (closed || !active || hover<0 || editing || busy || loading || coverMode==CoverMode.HIDDEN ||
+            coverMode==CoverMode.UNAVAILABLE || (style==CoverStyle.DEEP && !canEnhance)) return
+        if (style!=preference) {
+            preference=style
+            prefs.edit().putString(COVER_KEY,style.name).apply()
         }
+        if (style==coverStyle) return
+        coverStyle=style
+        if (style==CoverStyle.FLAT) {
+            flatten(CoverMode.FLAT)
+        } else {
+            // Keep an in-flight request alive when switching depth styles.
+            preparing?.cancel()
+            preparing=null
+            queuedDisplay=null
+            surface?.hide()
+            coverMode=CoverMode.WAITING
+            requestFocusDepth(hover)
+        }
+        Listening.log("cover choice=$style")
     }
 
     private fun index(hit: Entity?): Int {
@@ -471,7 +569,10 @@ internal class Turntable(context: Context, val focus: (Song?) -> Unit) : Spatial
         if (previous != i) {
             if (slides[i]!=null) park(i)
             hover=i
-            if (records[i].jacket.cover.isNotBlank()) coverMode=CoverMode.WAITING
+            if (records[i].jacket.cover.isNotBlank()) {
+                coverStyle=if(preference==CoverStyle.DEEP && !canEnhance) CoverStyle.SOFT else preference
+                coverMode=if(coverStyle==CoverStyle.FLAT) CoverMode.FLAT else CoverMode.WAITING
+            }
             selectRecord(i)
             slide(i,true)
             focus(records[i].songs[songIndex])
@@ -610,7 +711,7 @@ internal class Turntable(context: Context, val focus: (Song?) -> Unit) : Spatial
     private fun tick(dt: Float) {
         if (!active || closed || !dt.isFinite()) return
         val step=dt.coerceIn(0f,.06f)
-        queuedHeights?.let(::presentFocusDepth)
+        queuedDisplay?.let(::presentFocusDepth)
         if (coverMode==CoverMode.RAISED) surface?.reveal(step)
         if (move.timedOut(dt)) cancel()
         if (move.sleeve>=0) hand.sample()
@@ -691,6 +792,7 @@ internal class Turntable(context: Context, val focus: (Song?) -> Unit) : Spatial
     override fun close() {
         if (closed) return
         suspendAudio()
+        uploads.cancel()
         solver?.close()
         solver=null
         artwork.fill(null)
@@ -931,7 +1033,7 @@ internal class Turntable(context: Context, val focus: (Song?) -> Unit) : Spatial
             }
             Spacer(Modifier.width(16.dp))
             val feedback=instrument?.hint.orEmpty()
-            Column(Modifier.width(415.dp)) {
+            Column(Modifier.width(if(chosen!=null) 365.dp else 415.dp)) {
                 val number=if(inside && instrument!=null) "${instrument.numberInAlbum}/${instrument.albumSize}  " else ""
                 Label(number+(chosen?.title ?: p.title.ifEmpty { sourceTitle }),32,Snow,true,maxScale=1.12f)
                 Label(when {
@@ -945,23 +1047,23 @@ internal class Turntable(context: Context, val focus: (Song?) -> Unit) : Spatial
                 },25,if(instrument?.canDrop==true) Peach else Pearl,maxScale=1.12f)
             }
             if (chosen!=null) {
-                val mode=instrument?.coverMode ?: CoverMode.HIDDEN
+                val mode=instrument?.controlsMode ?: CoverMode.HIDDEN
                 if (mode!=CoverMode.HIDDEN) {
-                    val name=when(mode) {
-                        CoverMode.WAITING -> wording("正在生成立体封面，点击取消","正在產生立體封面，點擊取消","Preparing 3D cover, tap to cancel")
-                        CoverMode.RAISED -> wording("切换到平面封面","切換至平面封面","Show flat cover")
-                        CoverMode.FLAT -> wording("显示立体封面","顯示立體封面","Show raised cover")
-                        else -> wording("当前封面仅支持平面显示","目前封面僅支援平面顯示","Flat cover only")
-                    }
-                    val label=when(mode) {
-                        CoverMode.WAITING -> "…"
-                        CoverMode.RAISED -> "3D"
-                        else -> "2D"
-                    }
-                    Box(Modifier.width(96.dp),contentAlignment=Alignment.Center) {
-                        Action(name,text=label,side=72,textSize=27,
-                            bg=if(mode==CoverMode.RAISED) AccentGlass else Frost,
-                            enabled=available && mode!=CoverMode.UNAVAILABLE) { instrument?.toggleCoverDepth() }
+                    val activeStyle=if(mode==CoverMode.UNAVAILABLE) CoverStyle.FLAT else instrument?.coverStyle
+                    for (style in CoverStyle.entries) {
+                        val currentStyle=activeStyle==style
+                        val name=when {
+                            style==CoverStyle.FLAT -> wording("平面封面","平面封面","Flat cover")
+                            style==CoverStyle.SOFT -> wording("轻柔立体封面","輕柔立體封面","Subtle relief")
+                            else -> wording("增强立体封面","增強立體封面","Enhanced 3D cover")
+                        }
+                        Box(Modifier.width(if(style==CoverStyle.DEEP) 108.dp else 86.dp),contentAlignment=Alignment.Center) {
+                            Action(name,text=style.label,side=72,textSize=26,
+                                selected=currentStyle,bg=Frost,enabled=available && mode!=CoverMode.UNAVAILABLE &&
+                                    (style!=CoverStyle.DEEP || instrument?.canEnhance==true)) {
+                                instrument?.chooseCover(style)
+                            }
+                        }
                     }
                 }
                 if (chosen.later<0) Action(wording("加入队列","加入佇列","Add to queue"),Glyph.PLUS,side=72,mark=31,enabled=available) {

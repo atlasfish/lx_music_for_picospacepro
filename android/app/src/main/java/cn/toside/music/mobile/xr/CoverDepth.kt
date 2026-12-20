@@ -6,10 +6,14 @@ import android.os.Handler
 import android.os.Looper
 import android.os.Process
 import android.util.Log
+import java.lang.ref.WeakReference
 import java.nio.channels.FileChannel
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
+
+internal class CoverDisplay(val field: CoverField, val enhanced: EnhancedArt? = null)
+internal class EnhancedArt(val geometry: CoverLayers, val back: Bitmap, val subject: Bitmap?)
 
 /**
  * Work is submitted only after the tap animation settles. One serial worker owns
@@ -36,10 +40,14 @@ internal class CoverDepth(context: Context) : AutoCloseable {
     private var pending: ScheduledFuture<*>?=null
     private var closed=false
 
-    // Accessed on the worker only. A warm cache is under 1 MiB per open deck.
-    private val cache=object: LinkedHashMap<String,FloatArray>(80,.75f,true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String,FloatArray>?)=size>80
+    // Accessed on the worker only. Up to 2 MiB of fields and one prepared
+    // pair of textures. The 80 entries never retain colour images.
+    private val cache=object: LinkedHashMap<String,CoverField>(80,.75f,true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String,CoverField>?)=size>80
     }
+    private var prepared: CoverDisplay?=null
+    private var preparedSource: WeakReference<Bitmap>?=null
+    private var preparedGeneration=0
     private var engine: DepthEngine?=null
     private var idle: ScheduledFuture<*>?=null
 
@@ -60,9 +68,7 @@ internal class CoverDepth(context: Context) : AutoCloseable {
         try { old?.close() } catch (_: Exception) { Log.w("LXDeck","Depth session release failed") }
     }
 
-    private fun estimate(image: Bitmap, ticket: DepthTicket): FloatArray? {
-        if (ticket.cancelled || image.isRecycled || minOf(image.width,image.height)<64) return null
-        val n=DepthEngine.INPUT
+    private fun squarePixels(image: Bitmap, n: Int): IntArray {
         val pixels=IntArray(n*n)
         val thumb=Bitmap.createScaledBitmap(image,n,n,true)
         try {
@@ -71,28 +77,69 @@ internal class CoverDepth(context: Context) : AutoCloseable {
             // The source is owned by Coil, including when createScaledBitmap reused it.
             if (thumb!==image) thumb.recycle()
         }
-        if (ticket.cancelled) return null
-        val key=DepthEngine.fingerprint(pixels)
-        cache[key]?.let {
-            Listening.log("cover depth source=memory")
-            return it
-        }
-        disk.read(key)?.let {
-            cache[key]=it
-            Listening.log("cover depth source=disk")
-            return it
-        }
-        if (ticket.cancelled) return null
-        Listening.log("cover depth source=model")
-        val result=load().predict(pixels,ticket)
-        if (result!=null && !ticket.cancelled) {
-            cache[key]=result
-            disk.write(key,result)
-        }
-        return result
+        return pixels
     }
 
-    fun request(image: Bitmap, done: (FloatArray?)->Unit) {
+    private fun estimate(image: Bitmap, ticket: DepthTicket, enhanced: Boolean): CoverDisplay? {
+        if (ticket.cancelled || image.isRecycled || minOf(image.width,image.height)<64) return null
+        val pixels=squarePixels(image,DepthEngine.INPUT)
+        if (ticket.cancelled) return null
+        val key=DepthEngine.fingerprint(pixels)
+        val warm=cache[key]
+        val old=warm ?: disk.read(key)?.also { cache[key]=it }
+        if (ticket.cancelled) return null
+        val field=if (old!=null && (!enhanced || old.detail!=null)) {
+            Listening.log(if (warm==null) "cover depth source=disk" else "cover depth source=memory")
+            old
+        } else {
+            // A v1 hit is already sufficient for 3D. Only 3D+ needs to
+            // recover discontinuities the original cache deliberately lost.
+            Listening.log(if(old==null) "cover depth source=model" else "cover depth source=upgrade")
+            val fresh=try {
+                load().predict(pixels,ticket)
+            } catch (e: Exception) {
+                if (old==null) throw e
+                null
+            }
+            if (ticket.cancelled) return null
+            if (fresh==null) return old?.let { CoverDisplay(it) }
+            cache[key]=fresh
+            disk.write(key,fresh)
+            fresh
+        }
+        if (ticket.cancelled) return null
+        // Depth can be shared by identical thumbnails. Full-resolution
+        // lettering may still differ, so never share the prepared colours
+        // across different source bitmaps.
+        prepared?.takeIf { it.field===field && preparedSource?.get()===image &&
+            preparedGeneration==image.generationId }?.let { return it }
+        if (!enhanced || field.detail==null) return CoverDisplay(field)
+        return try {
+            val geometry=CoverLayers.create(field.detail)
+            if (ticket.cancelled) return null
+            val cut=geometry.cut
+            val art=if (cut==null) {
+                EnhancedArt(geometry,image,null)
+            } else {
+                val n=CoverMatte.SIZE
+                val back=squarePixels(image,n)
+                val front=CoverMatte.split(back,cut) { ticket.cancelled } ?: return CoverDisplay(field)
+                if (ticket.cancelled) return null
+                EnhancedArt(geometry,Bitmap.createBitmap(back,n,n,Bitmap.Config.ARGB_8888),
+                    Bitmap.createBitmap(front,n,n,Bitmap.Config.ARGB_8888))
+            }
+            CoverDisplay(field,art).also {
+                prepared=it
+                preparedSource=WeakReference(image)
+                preparedGeneration=image.generationId
+            }
+        } catch(e: Exception) {
+            Log.w("LXDeck","Using original relief: ${e.javaClass.simpleName}")
+            CoverDisplay(field)
+        }
+    }
+
+    fun request(image: Bitmap, enhanced: Boolean, done: (CoverDisplay?)->Unit) {
         if (closed) return
         cancel()
         val ticket=DepthTicket()
@@ -102,7 +149,7 @@ internal class CoverDepth(context: Context) : AutoCloseable {
             idle?.cancel(false)
             val start=System.nanoTime()
             val relief=try {
-                estimate(image,ticket)
+                estimate(image,ticket,enhanced)
             } catch (e: Exception) {
                 if (!ticket.cancelled) Log.w("LXDeck","Flat sleeve: ${e.javaClass.simpleName}")
                 null
@@ -111,6 +158,7 @@ internal class CoverDepth(context: Context) : AutoCloseable {
                 null
             } catch (_: OutOfMemoryError) {
                 cache.clear()
+                prepared=null
                 releaseEngine()
                 null
             }
@@ -141,6 +189,7 @@ internal class CoverDepth(context: Context) : AutoCloseable {
         cancel()
         if (!closed) worker.execute {
             idle?.cancel(false)
+            prepared=null
             releaseEngine()
         }
     }
@@ -155,6 +204,7 @@ internal class CoverDepth(context: Context) : AutoCloseable {
             try {
                 idle?.cancel(false)
                 cache.clear()
+                prepared=null
                 releaseEngine()
             } finally {
                 worker.shutdown()

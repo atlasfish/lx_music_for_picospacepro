@@ -48,12 +48,14 @@ fun main(args: Array<String>) {
         for ((index,name) in pictures.withIndex()) {
             val pixels=decode(File(name))
             val t=System.nanoTime()
-            val mesh=engine.predict(pixels,DepthTicket())
+            val field=engine.predict(pixels,DepthTicket())
             val ms=(System.nanoTime()-t)/1_000_000
-            if (mesh==null) {
+            if (field==null) {
                 println("image ${index+1} flat")
                 continue
             }
+            val mesh=field.soft
+            check(field.detail?.size==CoverField.SIDE*CoverField.SIDE)
             val size=DepthRelief.SIDE
             check(mesh.size==size*size)
             for ((i,z) in mesh.withIndex()) {
@@ -67,6 +69,7 @@ fun main(args: Array<String>) {
                 val bytes=ByteBuffer.allocate(mesh.size*4).order(ByteOrder.LITTLE_ENDIAN)
                 bytes.asFloatBuffer().put(mesh)
                 File(output,"${index+1}.mesh").writeBytes(bytes.array())
+                File(output,"${index+1}.depth").writeBytes(checkNotNull(field.detail))
             }
             println("image ${index+1}: $ms ms · max ${mesh.maxOrNull()!!*1000} mm")
         }

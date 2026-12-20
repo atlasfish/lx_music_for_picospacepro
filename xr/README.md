@@ -1,6 +1,6 @@
 # LX Music XR 开发指南
 
-LX Music XR Build 108 基于 LX Music Mobile 1.9.4，接入 PICO Spatial SDK 6.3.4。LX 继续维护播放、歌单、收藏、同步和设置，PICO 原生界面负责透视窗口、极简播放器、唱机和沉浸场景。随包提供三首离线试听曲，在线播放需用户配置有权使用的音源。[上游源码](https://github.com/lyswhut/lx-music-mobile/tree/c7ea485b7c4009fb708c043b4003269ddbe1b54f)
+LX Music XR Build 109 基于 LX Music Mobile 1.9.4，接入 PICO Spatial SDK 6.3.4。LX 继续维护播放、歌单、收藏、同步和设置，PICO 原生界面负责透视窗口、极简播放器、唱机和沉浸场景。随包提供三首离线试听曲，在线播放需用户配置有权使用的音源。[上游源码](https://github.com/lyswhut/lx-music-mobile/tree/c7ea485b7c4009fb708c043b4003269ddbe1b54f)
 
 源码依照 Apache License 2.0 分发。模型、纹理与试听素材的来源和使用条件列于素材署名，APK 内也附有许可说明。[源码协议](../LICENSE) · [素材署名](ASSETS.md) · [随包许可说明](../android/app/src/main/assets/licenses/NOTICE.md)
 
@@ -47,13 +47,15 @@ Windows 上还可以从仓库根目录运行 `./xr/tools/Build-Player.ps1 -Varia
 
 ### 焦点立体封面
 
-[Turntable.kt](../android/app/src/main/java/cn/toside/music/mobile/xr/Turntable.kt) 只在用户点击并完成拿近动画后请求深度。手势拖动、翻柜、播放和陈列不触发推理。准备期间封面保持平面，可点底栏「…」取消。生成后在 220 毫秒内平滑展开。取消、换片、拖动或窗口失焦时中止旧请求，隐藏浮雕面并恢复原来的平面。
+[Turntable.kt](../android/app/src/main/java/cn/toside/music/mobile/xr/Turntable.kt) 只在单击有图专辑、拿近动画结束后请求深度。陈列、翻柜、手势拖动和播放不触发推理。底栏从选片时就固定显示「2D」「3D」「3D+」三个选项，默认 3D+，本机保存最近的选择。准备期间显示原图，可点 2D 取消。换片、拖动和暂停时取消旧请求并恢复平面。
 
-[CoverDepth.kt](../android/app/src/main/java/cn/toside/music/mobile/xr/CoverDepth.kt) 在后台串行处理 Coil 已解码的封面。按缩小后像素的 SHA-256 查找最近 80 份内存结果，然后读取[持久化缓存](../android/app/src/main/java/cn/toside/music/mobile/xr/ReliefCache.kt)，都没有命中才载入模型。模型会话闲置 12 秒或窗口暂停后释放。深度处理不上传封面，原有在线图片仍由各自的音源加载。
+[CoverDepth.kt](../android/app/src/main/java/cn/toside/music/mobile/xr/CoverDepth.kt) 在后台串行处理 Coil 解码后的封面。[DepthEngine.kt](../android/app/src/main/java/cn/toside/music/mobile/xr/DepthEngine.kt) 使用 252 × 252 RGB 输入和 ONNX Runtime CPU。一次推理经 [DepthRelief.kt](../android/app/src/main/java/cn/toside/music/mobile/xr/DepthRelief.kt) 同时生成原始浅浮雕和保留轮廓的相对逆深度。切换档位不重复运行模型。会话闲置 12 秒或窗口暂停后释放。深度计算不上传图片，原有在线图片仍由各音源加载。
 
-应用私有缓存目录 `lx-cover-depth/v1` 最多保留 256 张 8 位高度网格。每份二进制记录为 2,409 字节，包含版本头、校验值和 49 × 49 个高度值，不保存封面、曲名或来源。系统清理缓存、记录损坏或更换图片时重新生成。更新模型或改变预处理和网格参数时需同时更新缓存目录和格式版本。
+按缩小后的像素指纹查找最近 80 份内存结果，然后读取应用私有的[深度缓存](../android/app/src/main/java/cn/toside/music/mobile/xr/ReliefCache.kt)。只有最近一张匹配的原始位图可复用已生成的彩色图层。`lx-cover-depth/v2` 每条 18,285 字节，包含版本、CRC32、49 × 49 浅浮雕和 126 × 126 深度值。磁盘不保存彩色图层、歌名或来源。与只读的旧 v1 缓存合计保留 256 份。命中 v1 时，3D 直接复用，首次选择 3D+ 时才补算较细的深度图。成功写入 v2 后再移除对应旧条目。更改模型、预处理或缓存内容时需更新格式版本。
 
-[DepthEngine.kt](../android/app/src/main/java/cn/toside/music/mobile/xr/DepthEngine.kt) 以 252 × 252 RGB 输入 ONNX Runtime CPU。输入尺寸是 14 的整数倍。[DepthRelief.kt](../android/app/src/main/java/cn/toside/music/mobile/xr/DepthRelief.kt) 裁掉深度离群值、限制相邻坡度并收平边缘。对中央过于平坦或凹入的结果降低强度。[CoverReliefFace.kt](../android/app/src/main/java/cn/toside/music/mobile/xr/CoverReliefFace.kt) 在窗口显示前建好共用的 49 × 49 顶点网格。选中封面时只更新一次顶点缓冲区，复用原材质，双眼分别投影，无需每帧推理。局部起伏至多 3.8 毫米，拿近时上限约 5.9 毫米。单图估计无法还原完全被遮挡的内容。
+- **3D** 沿用 Build 108 的 49 × 49 网格，拿近后的最大起伏约 5.9 毫米，展开时间 220 毫秒。
+- **3D+** 用 [DepthCut.kt](../android/app/src/main/java/cn/toside/music/mobile/xr/DepthCut.kt) 检查相对深度突变与连通轮廓。[CoverMatte.kt](../android/app/src/main/java/cn/toside/music/mobile/xr/CoverMatte.kt) 结合原图色差修细边，在主体背后由相邻色逐级补色并生成接触阴影。[CoverLayers.kt](../android/app/src/main/java/cn/toside/music/mobile/xr/CoverLayers.kt) 生成两个独立的 64 × 64 网格。信号不足时使用一个连续曲面。单图无法恢复完全被遮住的背景，发丝、半透明物体、文字与大角度侧视可能出现误差。
+- **空间与渲染** [CoverSpace.kt](../android/app/src/main/java/cn/toside/music/mobile/xr/CoverSpace.kt) 根据窗口余量限制局部高度并调整抓取盒。增强档默认摆放时上限约 31.2 毫米，展开时间 320 毫秒。[CoverReliefFace.kt](../android/app/src/main/java/cn/toside/music/mobile/xr/CoverReliefFace.kt) 在展示唱机前建好节点。新纹理在后台准备，场景更新只提交焦点网格并切换可见性。双眼与侧移视差由空间运行时投影，不持续重算模型。
 
 [模型构建脚本](../android/app/cover-depth.gradle) 将校验通过的权重以未压缩形式打包，便于运行时按需映射。使用 Gradle 的 `--offline` 时，需要先缓存构建工具和其他依赖。可提前将[固定版本的权重](https://huggingface.co/onnx-community/depth-anything-v2-small/resolve/4472b7362082ad9968fee890ca0f1e5aca36b93d/onnx/model_quantized.onnx) 保存为 `xr/build/depth/model_quantized.onnx`。运行库来自 Maven Central 的 `com.microsoft.onnxruntime:onnxruntime-android:1.24.3`，也可将官方 AAR 放在 `xr/build/depth/onnxruntime-android-1.24.3.aar` 供离线构建校验使用。
 

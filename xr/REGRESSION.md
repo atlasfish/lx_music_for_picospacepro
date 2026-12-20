@@ -1,6 +1,6 @@
 # LX Music XR 回归清单
 
-本清单覆盖 Build 108 的预览构建。用独立测试设备或沙箱，以随包试听和临时歌单测试播放、导入、删除及同步。在线复测使用获授权的音源。记录 APK 的 SHA-256、Git 提交、设备型号、系统版本，以及每项操作和结果。
+本清单覆盖 Build 109 的预览构建。用独立测试设备或沙箱，以随包试听和临时歌单测试播放、导入、删除及同步。在线复测使用获授权的音源。记录 APK 的 SHA-256、Git 提交、设备型号、系统版本，以及每项操作和结果。
 
 ## 仓库内检查
 
@@ -30,12 +30,13 @@ if (!$gradleCache) { $gradleCache = Join-Path $env:USERPROFILE '.gradle' }
 
 ## 焦点立体封面
 
-用 [DepthReliefTest.kt](tests/DepthReliefTest.kt) 和 [ReliefCacheTest.kt](tests/ReliefCacheTest.kt) 检查高度方向、峰值、边缘、无效输入、跨实例缓存、损坏回退及淘汰。两者已接入 Test-Motion.ps1。使用 [DepthEngineTest.kt](tests/DepthEngineTest.kt) 和相同版本的桌面 ONNX Runtime 可单独测量推理与网格生成耗时。
+运行 Test-Motion.ps1。它包含 [DepthReliefTest.kt](tests/DepthReliefTest.kt) 的高度方向与裁尾、[DepthCutTest.kt](tests/DepthCutTest.kt) 的轮廓和细线、[CoverLayersTest.kt](tests/CoverLayersTest.kt) 的补色与层间距、[CoverSpaceTest.kt](tests/CoverSpaceTest.kt) 的窗口和抓取范围，以及 [ReliefCacheTest.kt](tests/ReliefCacheTest.kt) 的旧版升级、读写和淘汰。使用 [DepthEngineTest.kt](tests/DepthEngineTest.kt) 和相同版本的桌面 ONNX Runtime 可单独测量推理与网格生成耗时。
 
-- [ ] 打开唱机、翻柜和直接拖动，确认陈列和唱片中心维持平面。首次点选有图专辑后，先显示原图，再仅为焦点封面生成起伏。等待时点「…」应取消处理并保持平面。
-- [ ] 轻微左右侧移，确认近景与远景有视差，图片方向、边缘、底座抓取和音频播放不变。点「3D」切换为平面，点「2D」恢复立体。
+- [ ] 打开唱机、翻柜和直接拖动，确认陈列和唱片中心维持平面。首次点选有图专辑后，先显示原图，再仅为焦点封面生成起伏。等待时点「2D」应取消处理，后续专辑不再推理。
+- [ ] 轻微左右侧移，确认近景与远景有视差，图片方向、边缘、抓取和播放不变。对比「3D+」「3D」「2D」，核对下次开窗记住选择。观察白鹭的喙、腿、羽尖及列车窗框，检查是否拉伸、重影或裁切。
+- [ ] Build 108 旧缓存用「3D」无需推理。切至「3D+」时应只有一次 `source=upgrade`，随后两档共用结果。新封面在计算中切换 3D 与 3D+ 不应重复启动模型。
 - [ ] 切到同一专辑另一首歌，观察封套不重复处理。放回、快速切换、换页和关闭窗口时不应闪现上一张的深度图。
-- [ ] 同图在窗口内再次点开，Lab 日志应出现 `cover depth source=memory`。关闭重开或重启进程后应出现 `source=disk`。未命中缓存时才出现 `source=model`。
+- [ ] 同图在窗口内再次点开，Lab 日志应出现 `cover depth source=memory`。关闭重开或重启进程后应出现 `source=disk`。未命中缓存时才出现 `source=model`。检查 `cover texture` 在后台执行、`split` 与素材相符，核查 `uploadUs` 和主线程掉帧。
 - [ ] 换图使原缓存失效。无封面时使用程序生成的平面封套。缓存不可写、损坏、第三方图片失效时，仍可浏览和播放。
 
 ## 唱片柜与唱机

@@ -31,7 +31,7 @@ internal class DepthTicket {
 internal class DepthEngine(private val model: ByteBuffer) : AutoCloseable {
     companion object {
         // A multiple of the 14 px ViT patch stride. Output stays square like the artwork mesh.
-        const val INPUT = 252
+        const val INPUT = CoverField.SIDE*2
         private const val AREA = INPUT*INPUT
 
         fun fingerprint(pixels: IntArray): String {
@@ -73,7 +73,7 @@ internal class DepthEngine(private val model: ByteBuffer) : AutoCloseable {
         environment.createSession(model,options)
     }
 
-    fun predict(pixels: IntArray, ticket: DepthTicket): FloatArray? {
+    fun predict(pixels: IntArray, ticket: DepthTicket): CoverField? {
         if (ticket.cancelled) return null
         val shape=longArrayOf(1,3,INPUT.toLong(),INPUT.toLong())
         OnnxTensor.createTensor(environment,normalize(pixels),shape).use { input ->
@@ -87,7 +87,7 @@ internal class DepthEngine(private val model: ByteBuffer) : AutoCloseable {
                         if (buffer.remaining()!=AREA) return null
                         val depth=FloatArray(AREA)
                         buffer.get(depth)
-                        return DepthRelief.surface(depth,INPUT,INPUT)?.let(DepthRelief::forDisplay)
+                        return DepthRelief.field(depth)
                     }
                 } finally {
                     ticket.end()

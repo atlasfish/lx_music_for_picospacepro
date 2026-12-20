@@ -75,7 +75,7 @@ private object MeshRetirement {
 // A cancelled upload can still be inside the synchronous platform call.
 // Serialize surface replacements before allocating a 32 MiB bitmap.
 private val skyUploadMutex = Mutex()
-private var skyRequiresMain = false  // Only accessed under skyUploadMutex.
+private var textureRequiresMain = false  // Only read or changed on the main thread.
 
 private fun Exception.requiresMainThread(): Boolean {
     val causes = generateSequence<Throwable>(this) { it.cause }.take(8)
@@ -143,7 +143,7 @@ internal open class SpatialModels(val context: Context, view: SpatialViewContent
         val shell = skyMesh(geometry,
             BoundingBox(Vector3(0f,if(water) WaveField.WATER_LEVEL else -1.07f,0f),Vector3(48f)), if(water) "mirror" else "coast")
         Listening.log("sky shell ms=${SystemClock.elapsedRealtime()-start}")
-        val texture = skyTexture(pixels)
+        val texture = stillTexture(pixels,"sky")
         check(root.valid && shell.valid) { "Sky shell unavailable after upload" }
         val material = ink(0xffffff).apply { setBaseColorTexture(texture) }
         root.addChild(ModelEntity(shell,material))
@@ -151,42 +151,42 @@ internal open class SpatialModels(val context: Context, view: SpatialViewContent
         material
     }
 
-    private suspend fun skyTexture(pixels: Bitmap): TextureResource {
+    private suspend fun stillTexture(pixels: Bitmap, source: String, mipmaps: Boolean=false): TextureResource {
         // Keep a handle outside withContext. Cancellation on the way back to
         // Main can discard its result after the platform has created it.
         var pending: TextureResource? = null
-        // An eye sits at the centre of this distant dome: its angular scale
-        // remains fixed. Generating nine extra mip levels at runtime stalls entry.
+        // Distant domes have a fixed angular scale. An inspected cover can
+        // get smaller or tilt away, so filter it like its original artwork.
         fun create() {
             val start = SystemClock.elapsedRealtime()
             pending = TextureResource.create(pixels,TextureCreateOption().apply {
-                mipmapMode = TextureMipmapMode.NONE
+                if (!mipmaps) mipmapMode = TextureMipmapMode.NONE
                 colorSpace = TextureColorSpace.RAW
             })
-            Listening.log("sky texture ms=${SystemClock.elapsedRealtime()-start} main=${Looper.myLooper() == Looper.getMainLooper()}")
+            Listening.log("$source texture ms=${SystemClock.elapsedRealtime()-start} main=${Looper.myLooper() == Looper.getMainLooper()}")
         }
         try {
-            if (!skyRequiresMain) {
+            if (!textureRequiresMain) {
                 try {
                     withContext(Dispatchers.IO) { create() }
                 } catch (failure: Exception) {
                     if (pending != null || !failure.requiresMainThread()) throw failure
-                    skyRequiresMain = true
-                    Log.w("LXStage","Sky textures require the main thread on this system",failure)
+                    textureRequiresMain = true
+                    Log.w("LXStage","Texture upload requires the main thread on this system",failure)
                 }
             }
             currentCoroutineContext().ensureActive()
-            if (closed) throw CancellationException("Stage closed during sky upload")
-            check(root.valid) { "Stage unavailable after sky upload" }
-            if (skyRequiresMain) create()
+            if (closed) throw CancellationException("Scene closed during $source upload")
+            check(root.valid) { "Scene unavailable after $source upload" }
+            if (pending==null) create()
             val texture = checkNotNull(pending)
-            check(texture.valid) { "Sky texture unavailable" }
+            check(texture.valid) { "Texture unavailable" }
             own(texture)
             pending = null
             return texture
         } finally {
             pending?.let { texture ->
-                releaseSpatial("unclaimed sky texture") { if (texture.valid) texture.close() }
+                releaseSpatial("unclaimed $source texture") { if (texture.valid) texture.close() }
             }
         }
     }
@@ -221,7 +221,22 @@ internal open class SpatialModels(val context: Context, view: SpatialViewContent
         val texture = own(TextureResource.create(bitmap,TextureCreateOption().apply {
             colorSpace = TextureColorSpace.RAW
         }))
-        target.setBaseColorTexture(texture)
+        replaceArt(target,texture)
+    }
+
+    protected suspend fun bindFocusArt(target: UnlitMaterial, bitmap: Bitmap) {
+        if (closed) throw CancellationException("Deck closed")
+        replaceArt(target,stillTexture(bitmap,"cover",mipmaps=true))
+    }
+
+    private fun replaceArt(target: UnlitMaterial, texture: TextureResource) {
+        try {
+            target.setBaseColorTexture(texture)
+        } catch (e: Exception) {
+            owned.remove(texture)
+            releaseSpatial("unbound cover") { if (texture.valid) texture.close() }
+            throw e
+        }
         // Never retain textures for all pages a listener has visited.
         coverTextures.put(target,texture)?.let { old ->
             owned.remove(old)

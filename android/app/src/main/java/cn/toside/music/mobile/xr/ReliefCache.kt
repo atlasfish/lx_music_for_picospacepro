@@ -1,6 +1,7 @@
 package cn.toside.music.mobile.xr
 
 import java.io.DataInputStream
+import java.io.EOFException
 import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
@@ -14,22 +15,25 @@ import kotlin.math.roundToInt
 
 /** Best-effort disk cache. Call on an IO worker, never from a scene update. */
 internal class ReliefCache(cacheDir: File, private val maxEntries: Int = 256) {
-    // Bump both versions when the model, preprocessing or mesh parameters change.
+    // Bump the directory and magic when the model, preprocessing or stored fields change.
     private val parent = File(cacheDir, "lx-cover-depth")
-    private val dir = File(parent, "v1")
+    private val legacy = File(parent, "v1")
+    private val dir = File(parent, "v2")
     private val pending = File(dir, ".pending")
 
     private companion object {
-        const val MAGIC = 0x4c585201 // LXR, version 1
-        const val COUNT = DepthRelief.SIDE * DepthRelief.SIDE
-        const val SIZE = 8 + COUNT
+        const val LEGACY_MAGIC = 0x4c585201
+        const val MAGIC = 0x4c585202
+        const val SOFT_COUNT = DepthRelief.SIDE * DepthRelief.SIDE
+        const val DETAIL_COUNT = CoverField.SIDE * CoverField.SIDE
+        const val HEADER_SIZE = 8
         val keyPattern = Regex("[0-9a-f]{64}")
         // A replacement SpatialView can still overlap the previous worker.
         val lock = Any()
         var lastTouch = 0L
     }
 
-    private fun ready(create: Boolean): Boolean {
+    private fun ready(dir: File, create: Boolean = false): Boolean {
         for (folder in listOf(parent, dir)) {
             if (create && Files.notExists(folder.toPath(), NOFOLLOW_LINKS)) folder.mkdir()
             if (!Files.isDirectory(folder.toPath(), NOFOLLOW_LINKS)) return false
@@ -37,8 +41,11 @@ internal class ReliefCache(cacheDir: File, private val maxEntries: Int = 256) {
         return true
     }
 
-    private fun entries() = dir.listFiles().orEmpty().filter {
-        keyPattern.matches(it.name) && Files.isRegularFile(it.toPath(), NOFOLLOW_LINKS)
+    private fun entries(dir: File): List<File> {
+        if (!ready(dir)) return emptyList()
+        return dir.listFiles().orEmpty().filter {
+            keyPattern.matches(it.name) && Files.isRegularFile(it.toPath(), NOFOLLOW_LINKS)
+        }
     }
 
     private fun touch(file: File) {
@@ -49,7 +56,7 @@ internal class ReliefCache(cacheDir: File, private val maxEntries: Int = 256) {
 
     private fun checksum(key: String, bytes: ByteArray) = CRC32().apply {
         update(key.toByteArray(Charsets.US_ASCII))
-        update(bytes, 8, COUNT)
+        update(bytes, HEADER_SIZE, bytes.size - HEADER_SIZE)
     }.value.toInt()
 
     private inline fun <T> bestEffort(fallback: T, block: () -> T): T = synchronized(lock) {
@@ -64,44 +71,68 @@ internal class ReliefCache(cacheDir: File, private val maxEntries: Int = 256) {
         }
     }
 
-    fun read(key: String): FloatArray? = bestEffort<FloatArray?>(null) {
-        if (maxEntries <= 0 || !keyPattern.matches(key) || !ready(false)) return@bestEffort null
+    private fun readVersion(key: String, dir: File, magic: Int, detailCount: Int) = bestEffort<CoverField?>(null) {
+        if (!ready(dir)) return@bestEffort null
         val file = File(dir, key)
-        if (!Files.isRegularFile(file.toPath(), NOFOLLOW_LINKS)) return@bestEffort null
-        val bytes = ByteArray(SIZE)
-        val complete = file.length() == SIZE.toLong() && DataInputStream(file.inputStream()).use {
-            it.readFully(bytes)
-            it.read() == -1
+        val path = file.toPath()
+        if (!Files.isRegularFile(path, NOFOLLOW_LINKS)) return@bestEffort null
+        val bytes = ByteArray(HEADER_SIZE + SOFT_COUNT + detailCount)
+        val complete = try {
+            file.length() == bytes.size.toLong() &&
+                DataInputStream(Files.newInputStream(path, NOFOLLOW_LINKS)).use {
+                    it.readFully(bytes)
+                    it.read() == -1
+                }
+        } catch (_: EOFException) {
+            false
         }
         val header = ByteBuffer.wrap(bytes)
-        if (!complete || header.int != MAGIC || header.int != checksum(key, bytes)) {
+        if (!complete || header.int != magic || header.int != checksum(key, bytes)) {
             file.delete()
             return@bestEffort null
         }
         touch(file)
-        FloatArray(COUNT) { (bytes[it+8].toInt() and 255) / 255f * DepthRelief.HEIGHT }
+        val soft = FloatArray(SOFT_COUNT) {
+            (bytes[it + HEADER_SIZE].toInt() and 255) / 255f * DepthRelief.HEIGHT
+        }
+        val detail = if (detailCount == 0) null else bytes.copyOfRange(HEADER_SIZE + SOFT_COUNT, bytes.size)
+        CoverField(soft, detail)
     }
 
-    fun write(key: String, heights: FloatArray) = bestEffort(Unit) {
-        if (maxEntries <= 0 || !keyPattern.matches(key) || heights.size != COUNT ||
-            heights.any { it !in 0f..DepthRelief.HEIGHT } || !ready(true)) return@bestEffort
-        val bytes = ByteArray(SIZE)
-        for (i in heights.indices) {
-            bytes[i+8] = (heights[i] / DepthRelief.HEIGHT * 255f).roundToInt().toByte()
-        }
-        ByteBuffer.wrap(bytes).putInt(MAGIC).putInt(checksum(key, bytes))
+    fun read(key: String): CoverField? = synchronized(lock) {
+        if (maxEntries <= 0 || !keyPattern.matches(key)) return@synchronized null
+        readVersion(key, dir, MAGIC, DETAIL_COUNT) ?: readVersion(key, legacy, LEGACY_MAGIC, 0)
+    }
+
+    fun write(key: String, field: CoverField) = bestEffort(Unit) {
+        val detail = field.detail ?: return@bestEffort
+        if (maxEntries <= 0 || !keyPattern.matches(key) || field.soft.size != SOFT_COUNT ||
+            detail.size != DETAIL_COUNT || field.soft.any { it !in 0f..DepthRelief.HEIGHT } ||
+            !ready(dir, create = true)) return@bestEffort
         val file = File(dir, key)
+        val path = file.toPath()
+        if (Files.exists(path, NOFOLLOW_LINKS) && !Files.isRegularFile(path, NOFOLLOW_LINKS)) return@bestEffort
+        val bytes = ByteArray(HEADER_SIZE + SOFT_COUNT + DETAIL_COUNT)
+        for (i in field.soft.indices) {
+            bytes[i + HEADER_SIZE] = (field.soft[i] / DepthRelief.HEIGHT * 255f).roundToInt().toByte()
+        }
+        detail.copyInto(bytes, HEADER_SIZE + SOFT_COUNT)
+        ByteBuffer.wrap(bytes).putInt(MAGIC).putInt(checksum(key, bytes))
         // The shared staging file also bounds leftovers after a process death.
         if (Files.isRegularFile(pending.toPath(), NOFOLLOW_LINKS)) pending.delete()
         val output = Files.newOutputStream(pending.toPath(), CREATE_NEW)
         try {
             output.use { it.write(bytes) }
-            Files.move(pending.toPath(), file.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
+            Files.move(pending.toPath(), path, ATOMIC_MOVE, REPLACE_EXISTING)
         } finally {
             pending.delete()
         }
         touch(file)
-        val others = entries().filter { it != file }
+        if (ready(legacy)) {
+            val old = File(legacy, key)
+            if (Files.isRegularFile(old.toPath(), NOFOLLOW_LINKS)) old.delete()
+        }
+        val others = (entries(dir) + entries(legacy)).filter { it != file }
         if (others.size >= maxEntries) {
             // Read each timestamp once, even when Android is trimming the directory.
             others.map { it to it.lastModified() }.sortedBy { it.second }
@@ -110,8 +141,11 @@ internal class ReliefCache(cacheDir: File, private val maxEntries: Int = 256) {
     }
 
     fun clear() = bestEffort(Unit) {
-        if (!ready(false)) return@bestEffort
-        entries().forEach { it.delete() }
-        if (Files.isRegularFile(pending.toPath(), NOFOLLOW_LINKS)) pending.delete()
+        for (version in listOf(legacy, dir)) {
+            if (!ready(version)) continue
+            entries(version).forEach { it.delete() }
+            val staged = File(version, ".pending")
+            if (Files.isRegularFile(staged.toPath(), NOFOLLOW_LINKS)) staged.delete()
+        }
     }
 }

@@ -22,6 +22,16 @@ private fun sample(width: Int, height: Int, data: FloatArray): FloatArray {
 }
 
 fun main() {
+    val fine=CoverField.SIDE
+    val mask=FloatArray(4*fine*fine) { if(it%(2*fine)>=fine) 1f else 0f }
+    val field=checkNotNull(DepthRelief.field(mask))
+    val original=DepthRelief.forDisplay(checkNotNull(DepthRelief.surface(mask,fine*2,fine*2)))
+    check(original.contentEquals(field.soft))
+    val detail=checkNotNull(field.detail)
+    check(detail.size==fine*fine)
+    check(detail.indices.all { (detail[it].toInt() and 255)==if(it%fine>=fine/2) 255 else 0 })
+    check(DepthRelief.field(mask.copyOf(mask.size-1))==null)
+    check(DepthRelief.field(FloatArray(mask.size))==null)
     for ((w,h) in listOf(2 to 2, 13 to 31, 49 to 49, 518 to 293, 257 to 518)) {
         val ramp = FloatArray(w*h) { (it/w).toFloat()/(h-1) }
         val map = sample(w,h,ramp)
