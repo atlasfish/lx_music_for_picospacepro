@@ -43,3 +43,6 @@ apply to their respective assets only.
   The [quantized ONNX export](https://huggingface.co/onnx-community/depth-anything-v2-small/tree/4472b7362082ad9968fee890ca0f1e5aca36b93d/onnx)
   (`model_quantized.onnx`) from ONNX Community estimates relative depth for album-cover
   relief.
+- The experimental PICO cover bridge adapts PicoConverter.kt from
+  [DepthFlix for PICO](https://github.com/nautymac/DepthFlix-for-PICO/tree/1832a3e3ff70d2b4171bba842f05732e35774e3b)
+  by nautymac ([MIT](DepthFlix-MIT.txt)). No system player code or weights are bundled.

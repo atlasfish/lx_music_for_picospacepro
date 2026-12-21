@@ -64,6 +64,7 @@ public class MainApplication extends NavigationApplication {
   @Override
   public void onCreate() {
     super.onCreate();
+    if (android.app.Application.getProcessName().endsWith(":pico_cover")) return;
     cn.toside.music.mobile.xr.SpatialEntry.install(this);
 
     if (BuildConfig.IS_NEW_ARCHITECTURE_ENABLED) {

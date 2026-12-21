@@ -215,7 +215,10 @@ internal open class SpatialModels(val context: Context, view: SpatialViewContent
         return own(MeshResource.createWithMeshModel(mesh,BoundingBox(Vector3(0f),Vector3(h,h,.001f)),"sleeve"))
     }
 
-    private val coverTextures = java.util.IdentityHashMap<UnlitMaterial, TextureResource>()
+    private val coverTextures = java.util.IdentityHashMap<Material, TextureResource>()
+    protected suspend fun bindStereo(target: VideoMaterial, pair: Bitmap) {
+        replaceArt(target,stillTexture(pair,"pico-pair"))
+    }
     protected fun bindArt(target: UnlitMaterial, bitmap: Bitmap) {
         if (closed) throw CancellationException("Deck closed")
         val texture = own(TextureResource.create(bitmap,TextureCreateOption().apply {
@@ -229,9 +232,14 @@ internal open class SpatialModels(val context: Context, view: SpatialViewContent
         replaceArt(target,stillTexture(bitmap,"cover",mipmaps=true))
     }
 
-    private fun replaceArt(target: UnlitMaterial, texture: TextureResource) {
+    @OptIn(com.pico.spatial.core.annotation.ExperimentalSpatialApi::class)
+    private fun replaceArt(target: Material, texture: TextureResource) {
         try {
-            target.setBaseColorTexture(texture)
+            when (target) {
+                is UnlitMaterial -> target.setBaseColorTexture(texture)
+                is VideoMaterial -> target.setTexture(texture)
+                else -> error("Unsupported cover material")
+            }
         } catch (e: Exception) {
             owned.remove(texture)
             releaseSpatial("unbound cover") { if (texture.valid) texture.close() }
