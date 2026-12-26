@@ -48,6 +48,7 @@ object Listening {
     }
     var panel by mutableStateOf("")
     var overlay by mutableStateOf(false)
+    internal var detailArt by mutableStateOf<DetailArtBounds?>(null)
     var sheetOpen by mutableStateOf(false)
     // This is a window state. Only the lyric preference belongs in LX settings.
     var compact by mutableStateOf(false)
@@ -105,6 +106,7 @@ class ListeningBridge(private val context: ReactApplicationContext) : ReactConte
                 Listening.compact = false
                 Listening.sheetOpen = false
                 Listening.overlay = false
+                Listening.detailArt = null
                 Listening.panel = ""
             }
         }
@@ -194,6 +196,14 @@ class ListeningBridge(private val context: ReactApplicationContext) : ReactConte
             Listening.ready = ready
             Listening.overlay = overlay
             Listening.log("ready=$ready overlay=$overlay")
+        }
+    }
+    @ReactMethod fun detailArt(owner: String, x: Double, y: Double, width: Double, height: Double) {
+        ui.post {
+            if (Listening.bridge !== this) return@post
+            if (width > 0 && height > 0 && x >= 0 && y >= 0 && x+width <= 1.001 && y+height <= 1.001) {
+                Listening.detailArt = DetailArtBounds(owner,x.toFloat(),y.toFloat(),width.toFloat(),height.toFloat())
+            } else if (Listening.detailArt?.owner == owner) Listening.detailArt = null
         }
     }
     @ReactMethod fun message(text: String) { ui.post { Listening.showMessage(text) } }

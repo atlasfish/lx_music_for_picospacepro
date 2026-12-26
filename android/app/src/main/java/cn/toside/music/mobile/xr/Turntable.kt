@@ -56,13 +56,12 @@ import kotlin.math.*
 
 private const val POSITION_KEY = "turntablePosition.v1"
 private const val PLACEMENT_KEY = "turntablePlacement.v2"
-private const val COVER_KEY = "jacketView.v1"
 private fun DeckPoint.vector() = Vector3(x,y,z)
 private fun Vector3.point() = DeckPoint(x,y,z)
 
 private class JacketSlide(val other: JacketPose, val inspecting: Boolean, var time: Float = 0f)
 internal enum class CoverMode { HIDDEN, WAITING, FLAT, RAISED, UNAVAILABLE }
-internal enum class CoverStyle(val label: String) { FLAT("2D"), SOFT("3D"), DEEP("3D+"), PICO("PICO") }
+internal enum class CoverStyle { PICO, DEEP, SOFT }
 
 internal class Turntable(context: Context, private val depthEnabled: Boolean, val focus: (Song?) -> Unit) : SpatialModels(context) {
     // RoomMix has one process-wide deck input. A late pause or disposal from
@@ -113,13 +112,9 @@ internal class Turntable(context: Context, private val depthEnabled: Boolean, va
     private var stereoReady=false
     var picoNotice by mutableStateOf("")
         private set
-    private var preference=if (depthEnabled) {
-        val previous=setting(COVER_KEY)
-        CoverStyle.entries.firstOrNull { it.name==previous } ?: CoverStyle.DEEP
-    } else CoverStyle.FLAT
-    var coverStyle by mutableStateOf(preference)
-        private set
-    val canEnhance get()=surface?.supportsLayers==true
+    private var configuredStyle=CoverExperiment.style
+    private var coverStyle=configuredStyle
+    private val canEnhance get()=surface?.supportsLayers==true
     private var coverMode by mutableStateOf(CoverMode.HIDDEN)
     // The PICO compositor must not replace a button's text or layout when a
     // delayed texture becomes ready. Show the requested style from the tap.
@@ -400,11 +395,7 @@ internal class Turntable(context: Context, private val depthEnabled: Boolean, va
                 return@request
             }
             inspectedDisplay=result
-            // A change to 3D+ while 3D is loading reuses the field from
-            // this run. Switching back only needs the original height map.
-            if (!enhance && coverStyle==CoverStyle.DEEP && canEnhance && result.enhanced==null) {
-                requestFocusDepth(i)
-            } else prepareFocusDepth(i,result)
+            prepareFocusDepth(i,result)
         }
     }
 
@@ -431,7 +422,7 @@ internal class Turntable(context: Context, private val depthEnabled: Boolean, va
     }
 
     private fun fallbackStereo(i: Int, failure: Exception) {
-        if (closed || !active || hover!=i || coverStyle!=CoverStyle.PICO) return
+        if (closed || !active || hover!=i || coverStyle!=CoverStyle.PICO || coverMode!=CoverMode.WAITING) return
         Log.w("LXMono","Falling back to local depth",failure)
         preparing=null
         coverStyle=if(canEnhance) CoverStyle.DEEP else CoverStyle.SOFT
@@ -510,33 +501,28 @@ internal class Turntable(context: Context, private val depthEnabled: Boolean, va
         }
     }
 
-    fun chooseCover(style: CoverStyle) {
-        if (!depthEnabled || closed || !active || hover<0 || editing || busy || loading || coverMode==CoverMode.HIDDEN ||
-            (coverMode==CoverMode.UNAVAILABLE && style!=CoverStyle.PICO) ||
-            (style==CoverStyle.DEEP && !canEnhance)) return
-        if (style!=CoverStyle.PICO && style!=preference) {
-            preference=style
-            prefs.edit().putString(COVER_KEY,style.name).apply()
+    private fun startDepth() {
+        coverStyle=if (configuredStyle==CoverStyle.DEEP && !canEnhance) CoverStyle.SOFT else configuredStyle
+        coverMode=CoverMode.WAITING
+        requestFocusDepth(hover)
+    }
+
+    fun configureCover(style: CoverStyle) {
+        if (!depthEnabled || closed || configuredStyle==style) return
+        configuredStyle=style
+        // Respect a temporary flat view until the sleeve is returned.
+        if (coverMode==CoverMode.HIDDEN || coverMode==CoverMode.FLAT) return
+        flatten(CoverMode.WAITING)
+        startDepth()
+    }
+
+    fun toggleCover() {
+        if (!depthEnabled || closed || !active || hover<0 || editing || busy || loading) return
+        when (coverMode) {
+            CoverMode.HIDDEN -> return
+            CoverMode.WAITING, CoverMode.RAISED -> flatten(CoverMode.FLAT)
+            CoverMode.FLAT, CoverMode.UNAVAILABLE -> startDepth()
         }
-        if (style==coverStyle) {
-            if (style!=CoverStyle.PICO) picoNotice=""
-            return
-        }
-        picoNotice=""
-        if (style==CoverStyle.PICO || coverStyle==CoverStyle.PICO) flatten(CoverMode.WAITING)
-        coverStyle=style
-        if (style==CoverStyle.FLAT) {
-            flatten(CoverMode.FLAT)
-        } else {
-            // Keep an in-flight request alive when switching depth styles.
-            preparing?.cancel()
-            preparing=null
-            queuedDisplay=null
-            surface?.hide()
-            coverMode=CoverMode.WAITING
-            requestFocusDepth(hover)
-        }
-        Listening.log("cover choice=$style")
     }
 
     private fun index(hit: Entity?): Int {
@@ -667,12 +653,9 @@ internal class Turntable(context: Context, private val depthEnabled: Boolean, va
         if (previous != i) {
             if (slides[i]!=null) park(i)
             hover=i
-            if (depthEnabled && records[i].jacket.cover.isNotBlank()) {
-                coverStyle=if(preference==CoverStyle.DEEP && !canEnhance) CoverStyle.SOFT else preference
-                coverMode=if(coverStyle==CoverStyle.FLAT) CoverMode.FLAT else CoverMode.WAITING
-            }
             selectRecord(i)
             slide(i,true)
+            if (depthEnabled && records[i].jacket.cover.isNotBlank()) startDepth()
             focus(records[i].songs[songIndex])
         }
         Listening.log("tap sleeve=$i inspect=$hover coverControls=$coverMode")
@@ -946,6 +929,8 @@ internal class Turntable(context: Context, private val depthEnabled: Boolean, va
     var inspected by remember { mutableStateOf<Song?>(null) }
     var fault by remember { mutableStateOf(false) }
     var deck by remember { mutableStateOf<Turntable?>(null) }
+    val coverStyle=CoverExperiment.style
+    LaunchedEffect(deck,coverStyle) { deck?.configureCover(coverStyle) }
     LaunchedEffect(deck,visible) {
         val active=deck ?: return@LaunchedEffect
         try {
@@ -1135,7 +1120,7 @@ internal class Turntable(context: Context, private val depthEnabled: Boolean, va
             }
             Spacer(Modifier.width(16.dp))
             val feedback=instrument?.hint.orEmpty()
-            Column(Modifier.width(if(chosen!=null && depthEnabled) 253.dp else 415.dp)) {
+            Column(Modifier.width(415.dp)) {
                 val number=if(inside && instrument!=null) "${instrument.numberInAlbum}/${instrument.albumSize}  " else ""
                 Label(number+(chosen?.title ?: p.title.ifEmpty { sourceTitle }),32,Snow,true,maxScale=1.12f)
                 Label(when {
@@ -1143,6 +1128,8 @@ internal class Turntable(context: Context, private val depthEnabled: Boolean, va
                     instrument==null || instrument.loading -> wording("正在摆放唱片…","正在擺放唱片…","Loading records…")
                     catalog.isEmpty() -> wording("先在歌单中添加歌曲","先在歌單中新增歌曲","Add tracks to a playlist")
                     instrument.canDrop -> wording("松手播放","放手播放","Release to play")
+                    chosen!=null && instrument.controlsMode==CoverMode.UNAVAILABLE ->
+                        wording("立体不可用，已显示平面封面","立體無法使用，已顯示平面封面","3D unavailable · showing 2D")
                     chosen!=null && instrument.picoNotice.isNotEmpty() -> instrument.picoNotice
                     chosen!=null -> listOf(chosen.albumTitle(),chosen.artist).filter { it.isNotBlank() }.joinToString(" · ")
                     feedback.isNotBlank() -> feedback
@@ -1152,22 +1139,13 @@ internal class Turntable(context: Context, private val depthEnabled: Boolean, va
             if (chosen!=null) {
                 val mode=if (depthEnabled) instrument?.controlsMode ?: CoverMode.HIDDEN else CoverMode.HIDDEN
                 if (mode!=CoverMode.HIDDEN) {
-                    val activeStyle=if(mode==CoverMode.UNAVAILABLE) CoverStyle.FLAT else instrument?.coverStyle
-                    for (style in CoverStyle.entries) {
-                        val currentStyle=activeStyle==style
-                        val name=when {
-                            style==CoverStyle.FLAT -> wording("平面封面","平面封面","Flat cover")
-                            style==CoverStyle.SOFT -> wording("轻柔立体封面","輕柔立體封面","Subtle relief")
-                            style==CoverStyle.PICO -> wording("PICO 系统立体封面","PICO 系統立體封面","PICO stereo cover")
-                            else -> wording("增强立体封面","增強立體封面","Enhanced 3D cover")
-                        }
-                        Box(Modifier.width(if(style==CoverStyle.PICO) 112.dp else if(style==CoverStyle.DEEP) 108.dp else 86.dp),contentAlignment=Alignment.Center) {
-                            Action(name,text=style.label,side=72,textSize=if(style==CoverStyle.PICO) 22 else 26,
-                                selected=currentStyle,bg=Frost,enabled=available &&
-                                    (mode!=CoverMode.UNAVAILABLE || style==CoverStyle.PICO) &&
-                                    (style!=CoverStyle.DEEP || instrument?.canEnhance==true)) {
-                                instrument?.chooseCover(style)
-                            }
+                    val raised=mode==CoverMode.RAISED
+                    val name=if (raised) wording("切换到平面封面","切換到平面封面","Show flat cover")
+                        else wording("切换到立体封面","切換到立體封面","Show stereo cover")
+                    Box(Modifier.width(104.dp),contentAlignment=Alignment.Center) {
+                        Action(name,text=if (raised) "2D" else wording("立体","立體","3D"),
+                            side=72,textSize=26,bg=Frost,enabled=available) {
+                            instrument?.toggleCover()
                         }
                     }
                 }

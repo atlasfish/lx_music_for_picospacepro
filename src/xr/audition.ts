@@ -14,6 +14,7 @@ export const room = NativeModules.LXRoom as {
   sync: (enabled: boolean, online: boolean, status: string) => void
   appearance: (dark: boolean, automatic: boolean, accent: string, name: string, locale: string, fontScale: number) => void
   uiState: (ready: boolean, overlay: boolean) => void
+  detailArt: (owner: string, x: number, y: number, width: number, height: number) => void
   sheet: (open: boolean) => void
   message: (text: string) => void
 }

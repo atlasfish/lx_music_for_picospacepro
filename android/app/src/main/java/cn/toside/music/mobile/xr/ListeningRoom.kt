@@ -301,7 +301,7 @@ internal object AudioOptions {
                                 pageState.SaveableStateProvider("directory") {
                                     PlaylistDirectory(Modifier.width(376.dp).fillMaxHeight().lift(32))
                                 }
-                            } else Album(Modifier.width(376.dp).lift(32))
+                            } else Album(Modifier.width(376.dp).lift(32),page==Page.NOW && !ui.sheetOpen)
                             Spacer(Modifier.width(40.dp))
                             when(page) {
                                 Page.NOW -> {
@@ -345,6 +345,9 @@ internal object AudioOptions {
             else -> Modifier.size(1.dp)
         }
         ReactPanel(reactModifier, roomVisible && (full || secondary))
+        if (ready && roomVisible && full && !ui.sheetOpen && CoverExperiment.enabled) {
+            ui.detailArt?.let { DetailStereoArt(it) }
+        }
         // Outside the dock so a tucked bar, loading spark or reveal cannot
         // hide a failed Back. Never enqueue this as a home-screen notice.
         if (inStage && exitFailed) {
@@ -385,7 +388,7 @@ internal object AudioOptions {
     }
 }
 
-@Composable private fun Album(modifier: Modifier) {
+@Composable private fun Album(modifier: Modifier, stereo: Boolean) {
     val p = Listening.player
     val archive = Listening.archive
     val preview = archive.firstPlayable
@@ -397,7 +400,12 @@ internal object AudioOptions {
     Column(modifier, horizontalAlignment=Alignment.CenterHorizontally) {
         Box(Modifier.roomHover().clip(RoundedCornerShape(28.dp)).clickable {
             if (current) Listening.send("detail") else preview?.let { Listening.play(it) }
-        }) { Jacket(art,376,title,28) }
+        }) {
+            Jacket(art,376,title,28)
+            if (stereo && current && CoverExperiment.enabled) {
+                StereoArtwork(p.id,art,Modifier.size(376.dp))
+            }
+        }
         Spacer(Modifier.height(20.dp))
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {

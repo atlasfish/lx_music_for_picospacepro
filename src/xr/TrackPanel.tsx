@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native'
+import { Pressable, ScrollView, StyleSheet, View, type LayoutRectangle } from 'react-native'
 import Text from '@/components/common/Text'
 import Image from '@/components/common/Image'
 import { useI18n } from '@/lang'
-import { navigations, pop } from '@/navigation'
+import { navigations, pop, useNavigationComponentDidAppear, useNavigationComponentDidDisappear } from '@/navigation'
 import { usePlayerMusicInfo, usePlayMusicInfo } from '@/store/player/hook'
 import { useSettingValue } from '@/store/setting/hook'
 import { useTheme } from '@/store/theme/hook'
@@ -71,6 +71,21 @@ function SaveTrack({ track }: { track: LX.Music.MusicInfo }) {
 // The same native transport is mounted under every screen. Reuse the upstream
 // lyrics, actions and sleep timer without duplicating its three phone controls.
 export default function TrackPanel({ componentId }: { componentId: string }) {
+  // Position the native stereo layer from the actual flex layout. The flat
+  // artwork stays in place while loading and whenever a sheet covers this page.
+  const [visible, setVisible] = useState(true)
+  useNavigationComponentDidAppear(componentId, () => { setVisible(true) })
+  useNavigationComponentDidDisappear(componentId, () => { setVisible(false) })
+  const [page, setPage] = useState<LayoutRectangle>()
+  const [body, setBody] = useState<LayoutRectangle>()
+  const [release, setRelease] = useState<LayoutRectangle>()
+  const [art, setArt] = useState<LayoutRectangle>()
+  useEffect(() => {
+    if (!visible || !page?.width || !page.height || !body || !release || !art?.width || !art.height) return
+    room.detailArt(componentId, (body.x + release.x + art.x) / page.width,
+      (body.y + release.y + art.y) / page.height, art.width / page.width, art.height / page.height)
+    return () => { room.detailArt(componentId, 0, 0, 0, 0) }
+  }, [componentId, visible, page, body, release, art])
   const t = useI18n()
   const language = useSettingValue('common.langId')
   const [now, add, comments, empty, local, untitled] = labels[language ?? 'zh_cn'] ?? labels.zh_cn
@@ -95,7 +110,7 @@ export default function TrackPanel({ componentId }: { componentId: string }) {
     }
   }
   return (
-    <View style={[s.page, { backgroundColor: theme['c-main-background'] }]}>
+    <View onLayout={e => { setPage(e.nativeEvent.layout) }} style={[s.page, { backgroundColor: theme['c-main-background'] }]}>
       <View style={p.row}>
         <Chip icon="chevron-left" label={t('back')} onPress={() => { void pop(componentId) }} />
         <Text size={19} style={s.title} color={theme['c-primary']} numberOfLines={1}>{now}</Text>
@@ -107,9 +122,9 @@ export default function TrackPanel({ componentId }: { componentId: string }) {
           <DesktopLyricBtn spatialLabel={t('setting_lyric_desktop')} />
         </ScrollView>
       </View>
-      <View style={[s.body, { borderColor: theme['c-border-background'] }]}>
-        <View style={s.release}>
-          <View style={s.art}>
+      <View onLayout={e => { setBody(e.nativeEvent.layout) }} style={[s.body, { borderColor: theme['c-border-background'] }]}>
+        <View onLayout={e => { setRelease(e.nativeEvent.layout) }} style={s.release}>
+          <View onLayout={e => { setArt(e.nativeEvent.layout) }} style={s.art}>
             <Image key={song.id} url={song.pic} style={s.pic} />
           </View>
           <View style={[p.row, s.caption]}>
