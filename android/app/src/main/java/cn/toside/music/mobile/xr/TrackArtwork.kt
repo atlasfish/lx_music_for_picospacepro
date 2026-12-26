@@ -2,13 +2,16 @@ package cn.toside.music.mobile.xr
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapShader
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Shader
 import android.graphics.drawable.BitmapDrawable
 import android.util.Log
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
@@ -20,7 +23,6 @@ import coil.imageLoader
 import coil.request.ImageRequest
 import coil.request.SuccessResult
 import com.pico.spatial.ui.design.stereoImage.StereoImage
-import com.pico.spatial.ui.design.stereoImage.DeviceCrop
 import com.pico.spatial.ui.design.stereoImage.TextureLayout
 import kotlinx.coroutines.*
 
@@ -62,7 +64,8 @@ internal fun clearStereoArtwork() { lastCover = null }
                 delay(220)
                 try {
                     val source = loadArt(context, uri) ?: return@repeatOnLifecycle
-                    val result = convertCover(context, source, art.style) ?: return@repeatOnLifecycle
+                    val raw = convertCover(context, source, art.style) ?: return@repeatOnLifecycle
+                    val result = withContext(Dispatchers.Default) { roundEyeCorners(raw) }
                     ensureActive()
                     lastCover = RenderedCover(art, result)
                     pair = result
@@ -88,15 +91,25 @@ internal fun clearStereoArtwork() { lastCover = null }
     }
 }
 
-// Clip in the stereo compositor itself. A normal Compose clip introduces a
-// second graphics layer, and the flat jacket must not share this plane.
+// Keep the complete SBS buffer. A device-space crop at the local origin can
+// discard a band when the player places the artwork below the window header.
+private fun roundEyeCorners(pair: Bitmap): Bitmap {
+    val eye = pair.width / 2f
+    val height = pair.height.toFloat()
+    val radius = height * .07f
+    val out = Bitmap.createBitmap(pair.width,pair.height,Bitmap.Config.ARGB_8888)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        shader = BitmapShader(pair,Shader.TileMode.CLAMP,Shader.TileMode.CLAMP)
+    }
+    val canvas = Canvas(out)
+    canvas.drawRoundRect(0f,0f,eye,height,radius,radius,paint)
+    canvas.drawRoundRect(eye,0f,2f*eye,height,radius,radius,paint)
+    return out
+}
+
 @Composable private fun StereoSurface(bitmap: Bitmap, width: Dp, height: Dp, modifier: Modifier) {
     val image = remember(bitmap) { bitmap.asImageBitmap() }
-    val crop = remember(width,height) {
-        val bounds = Rect(0f,0f,width.value,height.value)
-        DeviceCrop(bounds,bounds,28.dp)
-    }
-    StereoImage(image,TextureLayout.SideBySide,crop,modifier.size(width,height))
+    StereoImage(image,TextureLayout.SideBySide,modifier.size(width,height))
 }
 
 private suspend fun loadArt(context: Context, uri: String): Bitmap? = withTimeoutOrNull(8000) {
