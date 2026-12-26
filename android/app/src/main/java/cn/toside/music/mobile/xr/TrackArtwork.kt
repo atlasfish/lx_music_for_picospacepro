@@ -6,10 +6,10 @@ import android.graphics.drawable.BitmapDrawable
 import android.util.Log
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -20,6 +20,7 @@ import coil.imageLoader
 import coil.request.ImageRequest
 import coil.request.SuccessResult
 import com.pico.spatial.ui.design.stereoImage.StereoImage
+import com.pico.spatial.ui.design.stereoImage.DeviceCrop
 import com.pico.spatial.ui.design.stereoImage.TextureLayout
 import kotlinx.coroutines.*
 
@@ -32,8 +33,8 @@ internal data class DetailArtBounds(val owner: String, val left: Float, val top:
     val p = Listening.player
     val w = SpatialEntry.WINDOW_WIDTH.dp
     val h = 666.dp
-    StereoArtwork(p.id, p.cover, Modifier.offset(w*bounds.left, h*bounds.top)
-        .size(w*bounds.width, h*bounds.height).lift(14))
+    val placement = remember(bounds) { Modifier.offset(w*bounds.left,h*bounds.top).lift(20) }
+    StereoArtwork(p.id,p.cover,w*bounds.width,h*bounds.height,placement,bounds.owner)
 }
 
 private data class ArtKey(val id: String, val uri: String, val style: CoverStyle)
@@ -43,8 +44,12 @@ private class RenderedCover(val key: ArtKey, val pair: Bitmap)
 private var lastCover: RenderedCover? = null
 internal fun clearStereoArtwork() { lastCover = null }
 
-@Composable internal fun StereoArtwork(id: String, uri: String, modifier: Modifier) {
-    if (id.isEmpty() || uri.isBlank()) return
+@Composable internal fun StereoArtwork(id: String, uri: String, width: Dp, height: Dp,
+    modifier: Modifier, detailOwner: String? = null, flat: @Composable () -> Unit = {}) {
+    if (id.isEmpty() || uri.isBlank()) {
+        flat()
+        return
+    }
     val context = LocalContext.current.applicationContext
     val owner = LocalLifecycleOwner.current
     val art = ArtKey(id, uri, CoverExperiment.style)
@@ -68,11 +73,30 @@ internal fun clearStereoArtwork() { lastCover = null }
                 }
             }
         }
-        pair?.let { bitmap ->
-            val image = remember(bitmap) { bitmap.asImageBitmap() }
-            StereoImage(image, TextureLayout.SideBySide, modifier.clip(RoundedCornerShape(28.dp)))
+        val bitmap = pair
+        if (bitmap == null) flat() else {
+            StereoSurface(bitmap,width,height,modifier)
+            DisposableEffect(detailOwner,id) {
+                if (detailOwner != null) Listening.send("detailStereo",id,detailOwner)
+                Log.i("LXMono","Stereo surface mounted detail=${detailOwner != null} size=${width.value}x${height.value}")
+                onDispose {
+                    if (detailOwner != null) Listening.send("detailStereo","",detailOwner)
+                    Log.i("LXMono","Stereo surface removed")
+                }
+            }
         }
     }
+}
+
+// Clip in the stereo compositor itself. A normal Compose clip introduces a
+// second graphics layer, and the flat jacket must not share this plane.
+@Composable private fun StereoSurface(bitmap: Bitmap, width: Dp, height: Dp, modifier: Modifier) {
+    val image = remember(bitmap) { bitmap.asImageBitmap() }
+    val crop = remember(width,height) {
+        val bounds = Rect(0f,0f,width.value,height.value)
+        DeviceCrop(bounds,bounds,28.dp)
+    }
+    StereoImage(image,TextureLayout.SideBySide,crop,modifier.size(width,height))
 }
 
 private suspend fun loadArt(context: Context, uri: String): Bitmap? = withTimeoutOrNull(8000) {

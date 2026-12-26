@@ -301,7 +301,8 @@ internal object AudioOptions {
                                 pageState.SaveableStateProvider("directory") {
                                     PlaylistDirectory(Modifier.width(376.dp).fillMaxHeight().lift(32))
                                 }
-                            } else Album(Modifier.width(376.dp).lift(32),page==Page.NOW && !ui.sheetOpen)
+                            } else Album(Modifier.width(376.dp).lift(32),
+                                (page==Page.NOW || page==Page.QUEUE) && !ui.sheetOpen)
                             Spacer(Modifier.width(40.dp))
                             when(page) {
                                 Page.NOW -> {
@@ -398,13 +399,14 @@ internal object AudioOptions {
     val art = if (current) p.cover else preview?.cover.orEmpty()
     val artist = if(current) p.artist else preview?.artist.orEmpty()
     Column(modifier, horizontalAlignment=Alignment.CenterHorizontally) {
-        Box(Modifier.roomHover().clip(RoundedCornerShape(28.dp)).clickable {
+        val useStereo=stereo && current && art.isNotBlank() && CoverExperiment.enabled
+        val target=if (useStereo) Modifier.size(376.dp) else Modifier.roomHover().clip(RoundedCornerShape(28.dp))
+        Box(target.clickable {
             if (current) Listening.send("detail") else preview?.let { Listening.play(it) }
         }) {
-            Jacket(art,376,title,28)
-            if (stereo && current && CoverExperiment.enabled) {
-                StereoArtwork(p.id,art,Modifier.size(376.dp))
-            }
+            if (useStereo) {
+                StereoArtwork(p.id,art,376.dp,376.dp,remember { Modifier.lift(6) }) { Jacket(art,376,title,28) }
+            } else Jacket(art,376,title,28)
         }
         Spacer(Modifier.height(20.dp))
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, View, type LayoutRectangle } from 'react-native'
+import { DeviceEventEmitter, Pressable, ScrollView, StyleSheet, View, type LayoutRectangle } from 'react-native'
 import Text from '@/components/common/Text'
 import Image from '@/components/common/Image'
 import { useI18n } from '@/lang'
@@ -71,8 +71,14 @@ function SaveTrack({ track }: { track: LX.Music.MusicInfo }) {
 // The same native transport is mounted under every screen. Reuse the upstream
 // lyrics, actions and sleep timer without duplicating its three phone controls.
 export default function TrackPanel({ componentId }: { componentId: string }) {
-  // Position the native stereo layer from the actual flex layout. The flat
-  // artwork stays in place while loading and whenever a sheet covers this page.
+  // Keep the measured slot even when the native stereo surface owns the art.
+  const [stereoId, setStereoId] = useState('')
+  useEffect(() => {
+    const subscription = DeviceEventEmitter.addListener('LXRoomCommand', ({ action, value, list }: { action: string, value: string, list: string }) => {
+      if (action === 'detailStereo' && list === componentId) setStereoId(value)
+    })
+    return () => { subscription.remove() }
+  }, [componentId])
   const [visible, setVisible] = useState(true)
   useNavigationComponentDidAppear(componentId, () => { setVisible(true) })
   useNavigationComponentDidDisappear(componentId, () => { setVisible(false) })
@@ -125,7 +131,7 @@ export default function TrackPanel({ componentId }: { componentId: string }) {
       <View onLayout={e => { setBody(e.nativeEvent.layout) }} style={[s.body, { borderColor: theme['c-border-background'] }]}>
         <View onLayout={e => { setRelease(e.nativeEvent.layout) }} style={s.release}>
           <View onLayout={e => { setArt(e.nativeEvent.layout) }} style={s.art}>
-            <Image key={song.id} url={song.pic} style={s.pic} />
+            {visible && stereoId && stereoId === song.id ? null : <Image key={song.id} url={song.pic} style={s.pic} />}
           </View>
           <View style={[p.row, s.caption]}>
             <ScrollView key={`info:${song.id}`} style={p.fill} persistentScrollbar>
