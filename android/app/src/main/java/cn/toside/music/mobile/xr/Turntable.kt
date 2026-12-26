@@ -452,7 +452,7 @@ internal class Turntable(context: Context, private val depthEnabled: Boolean, va
             fronts[i].enabled=false
             coverMode=CoverMode.RAISED
             picoNotice=""
-            Listening.log("cover depth displayed slot=$i style=PICO")
+            Log.i("LXMono","Stereo material enabled for focused sleeve")
         } catch (e: Exception) {
             flatten(CoverMode.WAITING)
             fallbackStereo(i,e)

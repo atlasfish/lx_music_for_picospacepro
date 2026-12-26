@@ -1,3 +1,4 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <instrumentation android:name="cn.toside.music.mobile.xr.PairProbe" android:targetPackage="${applicationId}" />
     <application android:label="@string/lab_name" tools:replace="android:label" />
 </manifest>

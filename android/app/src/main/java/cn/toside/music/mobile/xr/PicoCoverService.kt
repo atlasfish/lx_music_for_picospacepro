@@ -8,7 +8,7 @@ import android.os.*
 import android.util.Log
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
-import java.nio.ByteBuffer
+import android.hardware.HardwareBuffer
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -79,7 +79,10 @@ class PicoCoverService : Service() {
     }
 
     private fun convert(source: Bitmap): Bitmap? {
-        ImageReader.newInstance(PAIR, SIDE, PixelFormat.RGBA_8888, 3).use { output ->
+        // The system player chooses its EGL output (RGBA_1010102 on 6.4).
+        // PRIVATE avoids forcing ImageReader to require an 8-bit producer.
+        ImageReader.newInstance(PAIR, SIDE, ImageFormat.PRIVATE, 3,
+            HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE).use { output ->
             val converter = PicoConverter(applicationContext)
             val ready = CountDownLatch(1)
             // Listener runs on this process's main looper, never the waiting worker.
@@ -111,22 +114,20 @@ class PicoCoverService : Service() {
     private fun readPair(output: ImageReader): Bitmap? {
         val image = output.acquireLatestImage() ?: return null
         image.use {
-            val plane = image.planes.single()
-            require(plane.pixelStride == 4 && image.width == PAIR && image.height == SIDE)
-            val data = plane.buffer
-            val row = PAIR * 4
-            val packed = ByteBuffer.allocate(row * SIDE)
-            val start = data.position()
-            for (y in 0 until SIDE) {
-                val offset = start + plane.rowStride * y
-                data.limit(offset + row)
-                data.position(offset)
-                packed.put(data)
+            if (Build.VERSION.SDK_INT >= 33) image.fence.use {
+                if (it.isValid && !it.await(java.time.Duration.ofMillis(500))) return null
             }
-            packed.flip()
-            val result = Bitmap.createBitmap(PAIR, SIDE, Bitmap.Config.ARGB_8888)
+            val result = checkNotNull(image.hardwareBuffer).use { buffer ->
+                require(buffer.width == PAIR && buffer.height == SIDE)
+                Log.i("LXMono", "SBS buffer format=${buffer.format} size=${buffer.width}x${buffer.height}")
+                val gpu = checkNotNull(Bitmap.wrapHardwareBuffer(buffer, ColorSpace.get(ColorSpace.Named.SRGB)))
+                try {
+                    checkNotNull(gpu.copy(Bitmap.Config.ARGB_8888, false))
+                } finally {
+                    gpu.recycle()
+                }
+            }
             result.setHasAlpha(false)
-            result.copyPixelsFromBuffer(packed)
             // A blank or duplicated warm-up frame is not a stereo result.
             for (y in 8 until SIDE step 8) for (x in 8 until SIDE step 8) {
                 if (result.getPixel(x, y) != result.getPixel(SIDE + x, y)) return result
