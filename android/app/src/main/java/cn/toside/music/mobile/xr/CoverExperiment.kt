@@ -22,6 +22,10 @@ import androidx.compose.ui.unit.dp
 internal object CoverExperiment {
     private const val KEY = "experimentalCoverDepth"
     private const val STYLE_KEY = "experimentalCoverDepthStyle"
+    private const val TONE_KEY = "stereoPanelTone"
+    const val DEFAULT_TONE = 100
+    var tone by mutableIntStateOf(DEFAULT_TONE)
+        private set
     val styles = listOf(CoverStyle.PICO, CoverStyle.DEEP, CoverStyle.SOFT)
     var enabled by mutableStateOf(false)
         private set
@@ -33,6 +37,13 @@ internal object CoverExperiment {
         enabled = try { prefs.getBoolean(KEY, false) } catch (_: ClassCastException) { false }
         val savedStyle = try { prefs.getString(STYLE_KEY, null) } catch (_: ClassCastException) { null }
         style = styles.firstOrNull { it.name == savedStyle } ?: CoverStyle.PICO
+        tone = try { prefs.getInt(TONE_KEY,DEFAULT_TONE).coerceIn(0,100) }
+            catch (_: ClassCastException) { DEFAULT_TONE }
+    }
+
+    fun setTone(ctx: Context, strength: Int) {
+        tone = strength.coerceIn(0,100)
+        ctx.getSharedPreferences("soundstage", Context.MODE_PRIVATE).edit().putInt(TONE_KEY,tone).apply()
     }
 
     fun set(ctx: Context, value: Boolean) {
@@ -114,6 +125,7 @@ internal object CoverExperiment {
                     }
                 }
             }
+            if (CoverExperiment.enabled) PanelToneSetting(ctx)
         }
     }
 }

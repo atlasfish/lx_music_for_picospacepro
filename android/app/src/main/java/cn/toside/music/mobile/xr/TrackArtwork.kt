@@ -40,9 +40,9 @@ internal data class DetailArtBounds(val owner: String, val left: Float, val top:
 }
 
 private data class ArtKey(val id: String, val uri: String, val style: CoverStyle)
-private class RenderedCover(val key: ArtKey, val pair: Bitmap)
+private class RenderedCover(val key: ArtKey, val source: Bitmap, val tone: Int, val pair: Bitmap)
 // The Now and Details surfaces never display different tracks. Retain only
-// the latest pair (~2 MiB) on the UI thread, without writing album art to disk.
+// the latest raw and display pairs (~4 MiB), without writing album art to disk.
 private var lastCover: RenderedCover? = null
 internal fun clearStereoArtwork() { lastCover = null }
 
@@ -55,19 +55,22 @@ internal fun clearStereoArtwork() { lastCover = null }
     val context = LocalContext.current.applicationContext
     val owner = LocalLifecycleOwner.current
     val art = ArtKey(id, uri, CoverExperiment.style)
-    key(art) {
-        var pair by remember { mutableStateOf(lastCover?.takeIf { it.key == art }?.pair) }
+    val tone = CoverExperiment.tone
+    key(art,tone) {
+        var pair by remember { mutableStateOf(lastCover?.takeIf { it.key == art && it.tone == tone }?.pair) }
         LaunchedEffect(owner) {
             owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 if (pair != null) return@repeatOnLifecycle
                 // Skip transient tracks when the listener steps through a queue.
                 delay(220)
                 try {
-                    val source = loadArt(context, uri) ?: return@repeatOnLifecycle
-                    val raw = convertCover(context, source, art.style) ?: return@repeatOnLifecycle
-                    val result = withContext(Dispatchers.Default) { roundEyeCorners(raw) }
+                    val raw = lastCover?.takeIf { it.key == art }?.source ?: run {
+                        val source = loadArt(context, uri) ?: return@repeatOnLifecycle
+                        convertCover(context, source, art.style) ?: return@repeatOnLifecycle
+                    }
+                    val result = withContext(Dispatchers.Default) { roundEyeCorners(raw,tone) }
                     ensureActive()
-                    lastCover = RenderedCover(art, result)
+                    lastCover = RenderedCover(art, raw, tone, result)
                     pair = result
                 } catch (cancel: CancellationException) {
                     throw cancel
@@ -81,7 +84,7 @@ internal fun clearStereoArtwork() { lastCover = null }
             StereoSurface(bitmap,width,height,modifier)
             DisposableEffect(detailOwner,id) {
                 if (detailOwner != null) Listening.send("detailStereo",id,detailOwner)
-                Log.i("LXMono","Stereo surface mounted detail=${detailOwner != null} size=${width.value}x${height.value}")
+                Log.i("LXMono","Stereo surface mounted detail=${detailOwner != null} size=${width.value}x${height.value} tone=$tone")
                 onDispose {
                     if (detailOwner != null) Listening.send("detailStereo","",detailOwner)
                     Log.i("LXMono","Stereo surface removed")
@@ -93,7 +96,7 @@ internal fun clearStereoArtwork() { lastCover = null }
 
 // Keep the complete SBS buffer. A device-space crop at the local origin can
 // discard a band when the player places the artwork below the window header.
-private fun roundEyeCorners(pair: Bitmap): Bitmap {
+internal fun roundEyeCorners(pair: Bitmap, tone: Int = 0): Bitmap {
     val eye = pair.width / 2f
     val height = pair.height.toFloat()
     val radius = height * .07f
@@ -104,6 +107,7 @@ private fun roundEyeCorners(pair: Bitmap): Bitmap {
     val canvas = Canvas(out)
     canvas.drawRoundRect(0f,0f,eye,height,radius,radius,paint)
     canvas.drawRoundRect(eye,0f,2f*eye,height,radius,radius,paint)
+    applyPanelTone(out,tone)
     return out
 }
 
